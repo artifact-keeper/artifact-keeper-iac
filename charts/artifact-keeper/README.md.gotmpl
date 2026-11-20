@@ -883,6 +883,15 @@ The [mesh bootstrap guide](../../docs/mesh-bootstrap.md) walks through a two-pee
 
 ## Upgrading
 
+### Schema migrations in a pre-upgrade Job
+
+By default each backend pod applies pending schema migrations at startup, before it answers `/readyz`, so a long migration (a `CREATE INDEX CONCURRENTLY` on a large table) runs inside the startup probe budget and the pod can be restarted halfway ([artifact-keeper#6194](https://github.com/artifact-keeper/artifact-keeper/issues/6194)). With `backend.migrationJob.enabled: true` a `pre-upgrade` hook Job runs `artifact-keeper db-migrate` with the new backend image first, and the backend Deployment starts with `SKIP_MIGRATIONS=true`.
+
+- Needs backend 1.13.0 or later (`db-migrate`, [artifact-keeper#6298](https://github.com/artifact-keeper/artifact-keeper/pull/6298)). The render fails when `backend.image.tag` is an older release
+- Upgrades only. A first install migrates the empty database from the backend pods, because the database Secret and the bundled PostgreSQL do not exist yet when pre-install hooks run
+- `helm upgrade` waits for the Job only as long as its `--timeout` (5 minutes by default). For a long migration raise `--timeout` along with `backend.migrationJob.activeDeadlineSeconds`
+- The Job reads only `DATABASE_URL`. It runs with the backend's service account, security contexts, tolerations, node selector and `extraEnvFrom`
+
 ### Upgrading to 1.13.0
 
 Chart 1.9.55 defaults to backend 1.13.0, web 1.12.1, scanner-adapter 1.7.3 and the trivy server `0.76.0-r6`. Read the backend's [1.13.0 upgrade notes](https://github.com/artifact-keeper/artifact-keeper/releases/tag/v1.13.0) first. The points that touch the chart:

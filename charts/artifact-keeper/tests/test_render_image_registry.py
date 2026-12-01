@@ -170,6 +170,8 @@ class ImageRegistryTest(unittest.TestCase):
             overrides[f"{path}.tag"] = f"build-{index}@{DIGEST}"
             old = f'{image["repository"]}:{image["tag"] or APP_VERSION}'
             replacement[old] = f"team/image-{index}:build-{index}@{DIGEST}"
+        # The backend runs its scanner variant, test_render_scan_worker covers that
+        overrides["backend.image.scannerTag"] = overrides["backend.image.tag"]
         for registry in ("", "registry.example.com:5000/proxy"):
             for variant, options in VARIANTS.items():
                 with self.subTest(registry=registry, variant=variant):
@@ -227,6 +229,7 @@ class ImageRegistryTest(unittest.TestCase):
                     "global.imageRegistry": registry,
                     "backend.image.repository": repository,
                     "backend.image.tag": tag,
+                    "backend.image.scannerTag": tag,
                 })
                 backend = next(
                     container
@@ -245,6 +248,7 @@ class ImageRegistryTest(unittest.TestCase):
                     **OPTIONAL,
                     "global.imageRegistry": "registry.example.com/mirror",
                     **{f"{component}.image.tag": tag for component in components},
+                    "backend.image.scannerTag": tag,
                 })
                 expected = {
                     "registry.example.com/mirror/"

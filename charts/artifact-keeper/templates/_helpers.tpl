@@ -62,6 +62,44 @@ An optional defaultTag preserves component-specific appVersion fallbacks.
 {{- end }}
 
 {{/*
+The backend image for the pod that runs grype. From 1.13.0 the plain backend
+image has no grype and `<tag>-scanner` carries it. Older tags, the alpine
+variant and a tag that already names the scanner variant stay as they are.
+*/}}
+{{- define "artifact-keeper.backend.scannerImage" -}}
+{{- $image := .Values.backend.image -}}
+{{- $tag := toString ($image.tag | default .Chart.AppVersion) -}}
+{{- $scannerTag := $image.scannerTag | default "" -}}
+{{- if not $scannerTag -}}
+  {{- $version := first (splitList "@" $tag) -}}
+  {{- $bundlesGrype := or (hasSuffix "-alpine" $version) (hasSuffix "-scanner" $version) -}}
+  {{- if regexMatch `^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$` $version -}}
+    {{- $bundlesGrype = or $bundlesGrype (semverCompare "<1.13.0-0" $version) -}}
+  {{- end -}}
+  {{- if $bundlesGrype -}}
+    {{- $scannerTag = $tag -}}
+  {{- else if contains "@" $tag -}}
+    {{- fail (printf "backend.image.tag %q is pinned by digest, so its -scanner variant cannot be derived: set backend.image.scannerTag too, such as 1.13.0-scanner@sha256:..." $tag) -}}
+  {{- else -}}
+    {{- $scannerTag = printf "%s-scanner" $tag -}}
+  {{- end -}}
+{{- end -}}
+{{- include "artifact-keeper.image" (dict "image" (dict "repository" $image.repository "tag" $scannerTag) "context" .) -}}
+{{- end }}
+
+{{/*
+The image of the backend container: the scanner variant when it scans in
+process, the plain image when a scan worker does.
+*/}}
+{{- define "artifact-keeper.backend.serverImage" -}}
+{{- if .Values.scanWorker.enabled -}}
+{{- include "artifact-keeper.image" (dict "image" .Values.backend.image "defaultTag" .Chart.AppVersion "context" .) -}}
+{{- else -}}
+{{- include "artifact-keeper.backend.scannerImage" . -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Create a default fully qualified app name.
 */}}
 {{- define "artifact-keeper.fullname" -}}

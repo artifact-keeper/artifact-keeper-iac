@@ -70,7 +70,7 @@ spec:
           command: ["cosign", "verify",
             "--certificate-oidc-issuer={{ .Values.cosign.certificateOidcIssuer }}",
             "--certificate-identity-regexp={{ .Values.cosign.certificateIdentityRegexp }}",
-            {{ include "artifact-keeper.image" (dict "image" .Values.backend.image "defaultTag" .Chart.AppVersion "context" .) | quote }}]
+            {{ include "artifact-keeper.backend.serverImage" . | quote }}]
           {{- /* cosign reaches Rekor/Fulcio and the registry, so behind a
                  proxy-only egress it needs the backend's proxy settings. */}}
           {{- with (include "artifact-keeper.proxyEnv" (dict "proxy" .Values.backend.proxy "ctx" $)) }}
@@ -172,7 +172,7 @@ spec:
         {{- end }}
       containers:
         - name: backend
-          image: {{ include "artifact-keeper.image" (dict "image" .Values.backend.image "defaultTag" .Chart.AppVersion "context" .) | quote }}
+          image: {{ include "artifact-keeper.backend.serverImage" . | quote }}
           imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
           {{- with .Values.backend.containerSecurityContext }}
           securityContext:

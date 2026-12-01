@@ -478,6 +478,8 @@ component-aware.
 - The CPU limit caps scan throughput: at the limit a worker scans at a flat rate while the queue grows. Size `replicaCount`, `concurrency` and `resources` together
 - An older backend image ignores both flags: the API pods keep scanning in-process and the worker idles
 
+From backend 1.13.0 the default image has no grype, and `<tag>-scanner` carries it ([artifact-keeper#5971](https://github.com/artifact-keeper/artifact-keeper/issues/5971)). The pod that scans runs that variant: the scan worker with `scanWorker.enabled`, the backend pods otherwise. Older tags and `-alpine` stay as they are, they still bundle grype. A tag pinned by digest needs `backend.image.scannerTag` as well, such as `1.13.0-scanner@sha256:...`
+
 ### Component Diagram
 
 ```

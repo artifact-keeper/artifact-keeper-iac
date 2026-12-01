@@ -203,6 +203,12 @@ backend:
     # tags to a digest automatically. For a floating tag such as "dev", set
     # pullPolicy: Always so restarts pick up new builds.
     tag: "1.11.10"
+    # -- Tag of the image variant with grype, run by the pod that scans: the scan
+    # worker with scanWorker.enabled, the backend otherwise. Empty derives
+    # `<tag>-scanner` from backend 1.13.0, whose default image has no grype, and
+    # keeps an older tag as is. Set it when the tag is pinned by digest, such as
+    # "1.13.0-scanner@sha256:..."
+    scannerTag: ""
     pullPolicy: Always
   # -- Pod-level securityContext. Defaults are image-native: the backend
   # image bakes the Grype vulnerability DB at /home/artifact/.cache/grype

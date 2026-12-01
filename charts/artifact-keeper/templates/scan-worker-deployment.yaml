@@ -76,7 +76,7 @@ spec:
       {{- end }}
       containers:
         - name: scan-worker
-          image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag | default .Chart.AppVersion }}"
+          image: {{ include "artifact-keeper.backend.scannerImage" . | quote }}
           imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
           {{- with .Values.scanWorker.containerSecurityContext }}
           securityContext:

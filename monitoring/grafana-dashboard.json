@@ -591,7 +591,7 @@
       "id": 13,
       "title": "Queue Depth by State",
       "type": "timeseries",
-      "description": "Jobs in the queue. Every replica reports the same table, so it takes max() across pods, never sum(). A rising pending line with a flat running line means the workers cannot keep up; both flat and non-zero means throughput matches arrival.",
+      "description": "Jobs in the queue. Every instance with the queue on reports the same table, so it takes max() across pods per kind and priority band, never sum(). A rising pending line with a flat running line means the workers cannot keep up; both flat and non-zero means throughput matches arrival.",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 8, "x": 0, "y": 37 },
       "fieldConfig": {
@@ -605,7 +605,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-          "expr": "sum by (state) (max by (kind, state) (ak_scan_queue_depth{namespace=~\"$namespace\"}))",
+          "expr": "sum by (state) (max by (kind, priority_band, state) (ak_scan_queue_depth{namespace=~\"$namespace\"}))",
           "legendFormat": "{{state}}",
           "refId": "A"
         }
@@ -833,7 +833,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-          "expr": "sum(max by (kind) (ak_scan_queue_depth{namespace=~\"$namespace\", state=\"pending\"}))",
+          "expr": "sum(max by (kind, priority_band) (ak_scan_queue_depth{namespace=~\"$namespace\", state=\"pending\"}))",
           "legendFormat": "pending",
           "refId": "A"
         }
@@ -869,7 +869,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-          "expr": "sum(max by (kind) (ak_scan_queue_depth{namespace=~\"$namespace\", state=\"failed\"}))",
+          "expr": "sum(max by (kind, priority_band) (ak_scan_queue_depth{namespace=~\"$namespace\", state=\"failed\"}))",
           "legendFormat": "failed",
           "refId": "A"
         }
@@ -914,6 +914,90 @@
         "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
         "textMode": "auto",
         "colorMode": "value"
+      }
+    },
+    {
+      "id": 23,
+      "title": "Pending by Priority Band",
+      "type": "timeseries",
+      "description": "Pending jobs per claim band: client_waiting, hosted, backfill, legacy and rescan. A growing backfill or rescan backlog is expected under load, a growing client_waiting or hosted one is not.",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 59 },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "lineWidth": 2, "fillOpacity": 10, "gradientMode": "scheme" },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "expr": "sum by (priority_band) (max by (kind, priority_band) (ak_scan_queue_depth{namespace=~\"$namespace\", state=\"pending\"}))",
+          "legendFormat": "{{priority_band}}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "tooltip": { "mode": "multi" },
+        "legend": { "displayMode": "list", "placement": "bottom" }
+      }
+    },
+    {
+      "id": 24,
+      "title": "Scans In Flight by Scanner",
+      "type": "timeseries",
+      "description": "Scanner runs in progress across all pods, on every scan path (queued, in-process, proxy pulls, rescans), including the wait for the scanner adapter to become ready. A scanner that never ran has no series.",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 59 },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "lineWidth": 2, "fillOpacity": 10, "gradientMode": "scheme" },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "expr": "sum by (scanner) (ak_scans_in_flight{namespace=~\"$namespace\"})",
+          "legendFormat": "{{scanner}}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "tooltip": { "mode": "multi" },
+        "legend": { "displayMode": "list", "placement": "bottom" }
+      }
+    },
+    {
+      "id": 25,
+      "title": "Scanner Health Check Failures",
+      "type": "timeseries",
+      "description": "Failed scanner readiness checks per second, by scanner and reason (unreachable or unhealthy), on the image and filesystem paths. Non-zero for trivy usually means the scanner adapter is down or still starting.",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 59 },
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": { "lineWidth": 2, "fillOpacity": 10, "gradientMode": "scheme" },
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "expr": "sum by (scanner, reason) (rate(ak_scanner_health_check_failures_total{namespace=~\"$namespace\"}[5m]))",
+          "legendFormat": "{{scanner}} {{reason}}",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "tooltip": { "mode": "multi" },
+        "legend": { "displayMode": "list", "placement": "bottom" }
       }
     }
   ]

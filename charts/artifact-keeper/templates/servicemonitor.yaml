@@ -36,8 +36,8 @@ spec:
     {{- end }}
 {{- if and .Values.scanWorker.enabled .Values.backend.metricsListener.enabled }}
 ---
-# The scan-queue gauges only exist on the worker: the loop that emits them is
-# off on the API pods whenever this Deployment exists. Needs the metrics
+# The queue wait, slot and job metrics only exist on the worker: the loop that
+# emits them is off on the API pods whenever this Deployment exists. Needs the metrics
 # listener, because the worker is not in the backend Service and so cannot
 # serve the authenticated /api/v1/admin/metrics fallback above.
 apiVersion: monitoring.coreos.com/v1

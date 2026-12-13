@@ -88,7 +88,7 @@ spec:
               containerPort: {{ .Values.backend.service.httpPort }}
               protocol: TCP
             {{- if .Values.backend.metricsListener.enabled }}
-            # Only the worker publishes the ak_scan_queue_* gauges.
+            # Only the worker publishes the queue wait, slot and job metrics
             - name: metrics
               containerPort: {{ .Values.backend.metricsListener.port }}
               protocol: TCP

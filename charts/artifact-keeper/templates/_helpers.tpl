@@ -62,7 +62,7 @@ An optional defaultTag preserves component-specific appVersion fallbacks.
 {{- end }}
 
 {{/*
-The backend image for the pod that runs grype. From 1.13.0 the plain backend
+The backend image for the pod that runs grype. From 1.14.0 the plain backend
 image has no grype and `<tag>-scanner` carries it. Older tags, the alpine
 variant and a tag that already names the scanner variant stay as they are.
 */}}
@@ -74,12 +74,12 @@ variant and a tag that already names the scanner variant stay as they are.
   {{- $version := first (splitList "@" $tag) -}}
   {{- $bundlesGrype := or (hasSuffix "-alpine" $version) (hasSuffix "-scanner" $version) -}}
   {{- if regexMatch `^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$` $version -}}
-    {{- $bundlesGrype = or $bundlesGrype (semverCompare "<1.13.0-0" $version) -}}
+    {{- $bundlesGrype = or $bundlesGrype (semverCompare "<1.14.0-0" $version) -}}
   {{- end -}}
   {{- if $bundlesGrype -}}
     {{- $scannerTag = $tag -}}
   {{- else if contains "@" $tag -}}
-    {{- fail (printf "backend.image.tag %q is pinned by digest, so its -scanner variant cannot be derived: set backend.image.scannerTag too, such as 1.13.0-scanner@sha256:..." $tag) -}}
+    {{- fail (printf "backend.image.tag %q is pinned by digest, so its -scanner variant cannot be derived: set backend.image.scannerTag too, such as 1.14.0-scanner@sha256:..." $tag) -}}
   {{- else -}}
     {{- $scannerTag = printf "%s-scanner" $tag -}}
   {{- end -}}

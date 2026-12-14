@@ -103,25 +103,25 @@ class ScanWorkerTests(unittest.TestCase):
         self.assertEqual(worker["DATABASE_MAX_CONNECTIONS"], "40")
 
     def test_the_pod_that_scans_runs_the_scanner_variant(self):
-        tagged = {"backend": {"image": {"tag": "1.13.0"}}}
-        image = "ghcr.io/artifact-keeper/artifact-keeper-backend:1.13.0"
+        tagged = {"backend": {"image": {"tag": "1.14.0"}}}
+        image = "ghcr.io/artifact-keeper/artifact-keeper-backend:1.14.0"
         self.assertEqual(container(render(tagged)["backend"])["image"], image + "-scanner")
         deployments = render({**ON_S3, "backend": {**ON_S3["backend"], **tagged["backend"]}})
         self.assertEqual(container(deployments["backend"])["image"], image)
         self.assertEqual(container(deployments["scan-worker"])["image"], image + "-scanner")
 
     def test_tags_that_bundle_grype_stay_as_they_are(self):
-        for tag in ("1.12.4", "1.12.4@sha256:abc", "1.13.0-alpine", "1.13.0-scanner"):
+        for tag in ("1.12.4", "1.13.1", "1.12.4@sha256:abc", "1.14.0-alpine", "1.14.0-scanner"):
             with self.subTest(tag=tag):
                 backend = render({"backend": {"image": {"tag": tag}}})["backend"]
                 self.assertTrue(container(backend)["image"].endswith(":" + tag))
 
     def test_a_digest_pinned_tag_needs_the_scanner_tag(self):
-        result = helm({"backend": {"image": {"tag": "1.13.0@sha256:abc"}}})
+        result = helm({"backend": {"image": {"tag": "1.14.0@sha256:abc"}}})
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("set backend.image.scannerTag", result.stderr)
-        pinned = "1.13.0-scanner@sha256:def"
-        backend = render({"backend": {"image": {"tag": "1.13.0@sha256:abc", "scannerTag": pinned}}})["backend"]
+        pinned = "1.14.0-scanner@sha256:def"
+        backend = render({"backend": {"image": {"tag": "1.14.0@sha256:abc", "scannerTag": pinned}}})["backend"]
         self.assertTrue(container(backend)["image"].endswith(":" + pinned))
 
     def test_liveness_tolerates_a_busy_worker(self):

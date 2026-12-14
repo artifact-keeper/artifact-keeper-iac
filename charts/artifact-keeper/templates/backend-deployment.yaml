@@ -233,6 +233,14 @@ spec:
               value: {{ $value | quote }}
             {{- end }}
             {{- end }}
+            {{- with (include "artifact-keeper.externalDatabaseTlsEnv" . | trim) }}
+            {{- range $setting := fromYamlArray . }}
+            {{- if or (hasKey ($.Values.backend.env | default dict) $setting.name) (has $setting.name $secretEnv) }}
+            {{- fail (printf "externalDatabase.tls already configures %s; remove the duplicate backend environment setting" $setting.name) }}
+            {{- end }}
+            {{- end }}
+            {{- . | nindent 12 }}
+            {{- end }}
             - name: DATABASE_URL
               {{- if and (not .Values.postgres.enabled) .Values.externalDatabase.existingSecret }}
               valueFrom:
@@ -477,6 +485,7 @@ spec:
             timeoutSeconds: 5
             failureThreshold: 5
           volumeMounts:
+            {{- with include "artifact-keeper.externalDatabaseTlsMount" . }}{{ . | nindent 12 }}{{- end }}
             - name: tmp
               mountPath: /tmp
             - name: storage
@@ -501,6 +510,7 @@ spec:
             {{- toYaml . | nindent 12 }}
             {{- end }}
       volumes:
+        {{- with include "artifact-keeper.externalDatabaseTlsVolume" . }}{{ . | nindent 8 }}{{- end }}
         - name: tmp
           emptyDir:
             sizeLimit: 256Mi

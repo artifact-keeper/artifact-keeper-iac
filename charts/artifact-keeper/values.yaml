@@ -1018,6 +1018,16 @@ externalDatabase:
   # POSTGRES_PORT when empty.
   existingPortKey: ""
 
+  # -- TLS settings shared by the backend, Dependency-Track, and fleet database bootstrap.
+  tls:
+    # -- PostgreSQL SSL mode. Leave empty to use the client's existing defaults.
+    sslMode: ""
+    # -- Existing Secret in the release namespace containing the PostgreSQL CA.
+    # Required by this chart for verify-ca and verify-full.
+    caSecret: ""
+    # -- Key in caSecret containing the PEM CA bundle.
+    caSecretKey: "ca.crt"
+
 # -- OpenSearch (full-text search engine)
 # Powers full-text artifact search. The backend auto-reindexes from
 # Postgres on first boot, so there is no data migration required when

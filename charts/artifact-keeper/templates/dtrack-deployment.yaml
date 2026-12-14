@@ -122,9 +122,9 @@ spec:
               {{- if .Values.postgres.enabled }}
               value: "jdbc:postgresql://{{ include "artifact-keeper.fullname" . }}-postgres:5432/{{ include "artifact-keeper.dtrackDatabase" . }}"
               {{- else if $dbHostFromSecret }}
-              value: "jdbc:postgresql://$(_DTRACK_DB_HOST):$(_DTRACK_DB_PORT)/{{ include "artifact-keeper.dtrackDatabase" . }}"
+              value: "jdbc:postgresql://$(_DTRACK_DB_HOST):$(_DTRACK_DB_PORT)/{{ include "artifact-keeper.dtrackDatabase" . }}{{ include "artifact-keeper.externalDatabaseJdbcTls" . }}"
               {{- else }}
-              value: "jdbc:postgresql://{{ .Values.externalDatabase.host }}:{{ .Values.externalDatabase.port }}/{{ include "artifact-keeper.dtrackDatabase" . }}"
+              value: "jdbc:postgresql://{{ .Values.externalDatabase.host }}:{{ .Values.externalDatabase.port }}/{{ include "artifact-keeper.dtrackDatabase" . }}{{ include "artifact-keeper.externalDatabaseJdbcTls" . }}"
               {{- end }}
             - name: ALPINE_DATABASE_DRIVER
               value: "org.postgresql.Driver"
@@ -204,11 +204,13 @@ spec:
             timeoutSeconds: 10
             failureThreshold: 5
           volumeMounts:
+            {{- with include "artifact-keeper.externalDatabaseTlsMount" . }}{{ . | nindent 12 }}{{- end }}
             - name: dtrack-data
               mountPath: /data
             - name: tmp
               mountPath: /tmp
       volumes:
+        {{- with include "artifact-keeper.externalDatabaseTlsVolume" . }}{{ . | nindent 8 }}{{- end }}
         - name: tmp
           emptyDir:
             # DependencyTrack writes ~1-2Gi into /tmp during startup (NVD

@@ -83,6 +83,7 @@ spec:
           env:
             - name: HOME
               value: /tmp
+            {{- with (include "artifact-keeper.externalDatabaseTlsEnv" . | trim) }}{{ . | nindent 12 }}{{- end }}
             - name: PGHOST
               value: {{ .Values.fleet.externalDatabaseBootstrap.host | quote }}
             - name: PGPORT
@@ -191,9 +192,11 @@ spec:
 
               echo "[db-bootstrap] Role and database ${INSTANCE_IDENT} ready"
           volumeMounts:
+            {{- with include "artifact-keeper.externalDatabaseTlsMount" . }}{{ . | nindent 12 }}{{- end }}
             - name: tmp
               mountPath: /tmp
       volumes:
+        {{- with include "artifact-keeper.externalDatabaseTlsVolume" . }}{{ . | nindent 8 }}{{- end }}
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi

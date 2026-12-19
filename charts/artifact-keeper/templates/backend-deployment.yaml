@@ -354,6 +354,13 @@ spec:
                   key: SMTP_PASSWORD
             {{- end }}
             {{- if .Values.backend.metricsListener.enabled }}
+            {{- $metricsPort := toString .Values.backend.metricsListener.port }}
+            {{- if eq $metricsPort (toString .Values.backend.service.grpcPort) }}
+            {{- fail (printf "backend.metricsListener.port (%v) conflicts with backend.service.grpcPort (%v): the metrics listener needs its own port" .Values.backend.metricsListener.port .Values.backend.service.grpcPort) }}
+            {{- end }}
+            {{- if eq $metricsPort (toString .Values.backend.service.httpPort) }}
+            {{- fail (printf "backend.metricsListener.port (%v) conflicts with backend.service.httpPort (%v): the metrics listener needs its own port" .Values.backend.metricsListener.port .Values.backend.service.httpPort) }}
+            {{- end }}
             {{- /*
             METRICS_PORT is rendered once. A backend.env entry with the same
             key used to render a second copy, which Kubernetes accepts on

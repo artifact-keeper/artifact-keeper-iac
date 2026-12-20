@@ -1,15 +1,12 @@
 name: Require Linked Issue
 
-# Use pull_request_target so the workflow has a writable GITHUB_TOKEN on fork PRs.
-# Safe: workflow does not check out PR code; reads pr.body via event payload only.
+# Report failures on the check itself so fork PRs only need read access.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened, labeled, unlabeled]
 
 permissions:
-  pull-requests: write
   issues: read
-  contents: read
 
 concurrency:
   group: require-linked-issue-${{ github.event.pull_request.number }}
@@ -28,7 +25,6 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const BOT_MARKER = '<!-- require-linked-issue-bot -->';
             const BYPASS_LABEL = 'no-issue-required';
 
             const pr = context.payload.pull_request;
@@ -99,88 +95,16 @@ jobs:
               }
             }
 
-            // Paginate so the bot's prior comment is found even on long-discussion PRs.
-            const allComments = await github.paginate(github.rest.issues.listComments, {
-              owner,
-              repo,
-              issue_number: pr.number,
-              per_page: 100,
-            });
-            const priorBotComment = allComments.find(
-              c => c.user && c.user.type === 'Bot' && c.body && c.body.includes(BOT_MARKER)
-            );
-
             if (validLink) {
               core.info(`Found valid linked issue #${validLink.number}: ${validLink.title}`);
-              if (priorBotComment) {
-                core.info(`Deleting stale bot comment ${priorBotComment.id}.`);
-                await github.rest.issues.deleteComment({
-                  owner,
-                  repo,
-                  comment_id: priorBotComment.id,
-                });
-              }
               return;
             }
 
-            const templatePath = '.github/PULL_REQUEST_TEMPLATE.md';
-            const templateUrl = `https://github.com/${owner}/${repo}/blob/main/${templatePath}`;
-
-            // If we got specific 404s, surface them so the contributor can correct the number directly.
-            let headline;
-            let detail;
-            if (notFoundRefs.length > 0) {
-              const ref = notFoundRefs[0];
-              headline = `Referenced issue #${ref.number} does not exist in ${ref.owner}/${ref.repo}`;
-              detail = `The PR body references issue #${ref.number} in \`${ref.owner}/${ref.repo}\`, but that issue could not be found. Check the number and edit the PR body to point at a real, open issue.`;
-            } else {
-              headline = 'Missing linked issue';
-              detail = 'This PR does not reference a tracking issue in its body. Every PR must link to an issue in this repository so we can trace work back to a planned change.';
-            }
-
-            const commentBody = [
-              BOT_MARKER,
-              `### ${headline}`,
-              '',
-              detail,
-              '',
-              '**How to fix**',
-              '',
-              `1. Edit the PR description and add a line like \`Closes #123\`, \`Fixes #123\`, or \`Resolves #123\` referring to an open issue in \`${owner}/${repo}\`.`,
-              '2. Save the description. This check will re-run automatically.',
-              '',
-              '**Accepted keywords** (case-insensitive, any tense): `close`, `closes`, `closed`, `fix`, `fixes`, `fixed`, `resolve`, `resolves`, `resolved`.',
-              '',
-              `**Policy reference**: see the [PR template](${templateUrl}).`,
-              '',
-              `**Maintainer bypass**: apply the \`${BYPASS_LABEL}\` label to this PR to skip the check (use sparingly, e.g. for trivial typo fixes or release-tag chores).`,
-            ].join('\n');
-
-            if (priorBotComment) {
-              if (priorBotComment.body !== commentBody) {
-                await github.rest.issues.updateComment({
-                  owner,
-                  repo,
-                  comment_id: priorBotComment.id,
-                  body: commentBody,
-                });
-                core.info(`Updated existing bot comment ${priorBotComment.id}.`);
-              } else {
-                core.info('Existing bot comment is already up to date.');
-              }
-            } else {
-              await github.rest.issues.createComment({
-                owner,
-                repo,
-                issue_number: pr.number,
-                body: commentBody,
-              });
-              core.info('Posted missing-link bot comment.');
-            }
-
-            if (notFoundRefs.length > 0) {
-              const ref = notFoundRefs[0];
-              core.setFailed(`Referenced issue #${ref.number} does not exist in ${ref.owner}/${ref.repo}. Check the number and edit the PR body.`);
-            } else {
-              core.setFailed('PR body must reference a tracking issue (e.g. "Closes #123"). See the bot comment for details.');
-            }
+            const reason = notFoundRefs.length
+              ? `Referenced issue #${notFoundRefs[0].number} was not found in ${owner}/${repo}.`
+              : 'No valid linked issue found in the PR body.';
+            core.setFailed(
+              `${reason} Edit the PR description to include Closes #123, Fixes #123 or Resolves #123 ` +
+              `with an issue number from ${owner}/${repo}. Saving the description reruns this check. ` +
+              `Maintainers can apply the ${BYPASS_LABEL} label when an issue is not required.`
+            );

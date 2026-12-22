@@ -1294,7 +1294,7 @@ trivy:
 # worker, and SCAN_WORKER_ENABLED=false on the backend.
 # Needs object storage, RWX or colocateWithBackend, the render says which
 scanWorker:
-  # -- Render the scan-worker Deployment and switch the backend to the durable scan queue. Needs backend 1.12.0 or later, an older image ignores both flags and the worker idles
+  # -- Render the scan-worker Deployment and switch the backend to the durable scan queue. Needs backend 1.12.0 or later, an older image ignores both flags and the worker idles. Not supported in fleet mode. With Dependency-Track on, the worker needs the API key too: dependencyTrack.existingApiKeySecret, a ReadWriteMany backend.sharedConfig, or colocateWithBackend
   enabled: false
   # Egress: the worker takes backend.proxy (and through it global.proxy), it is
   # the same image running the same code. backend.proxy.enabled: false cuts off both.
@@ -1321,25 +1321,34 @@ scanWorker:
   #   - name: custom-ca
   #     mountPath: /app/ca.crt
   #     subPath: ca-bundle.crt
-  # -- Extra environment for the worker only. A name that backend.env also sets replaces it here instead of rendering twice
+  # -- Extra environment for the worker only. A name the shared backend env also sets (backend.env, backend.environmentSecrets or one the chart sets) is replaced by this value instead of rendering twice. The scan flags are the chart's own and cannot be set here. Credentials belong in backend.environmentSecrets, the same check as backend.env applies
   env:
     # -- The default 4 is sized for pods that also serve traffic, this one does not
     MAX_CONCURRENT_SCAN_EXTRACTIONS: "8"
   # -- The CPU limit caps scan throughput: a busy worker uses every core it gets,
   # and at the limit it scans at a flat rate while the queue grows. Raise it with
-  # concurrency, or leave it out where nodes have spare CPU
+  # concurrency, or leave it out where nodes have spare CPU. ephemeral-storage
+  # covers the scan workspace emptyDir (scanWorkspaceSizeLimit), /tmp and
+  # logs, so keep the limit above scanWorkspaceSizeLimit
   resources:
     requests:
       cpu: "1"
       memory: 4Gi
+      ephemeral-storage: 1Gi
     limits:
       cpu: "2"
       memory: 4Gi
+      ephemeral-storage: 22Gi
+  # -- Extra labels on the worker pods. Empty takes backend.podLabels, so admission webhooks and injectors that act on the backend pods also act on the worker
+  podLabels: {}
+  # -- Extra annotations on the worker pods. Empty takes backend.podAnnotations
+  podAnnotations: {}
   # -- Pod securityContext of the worker
   podSecurityContext:
     runAsNonRoot: true
-    # -- MUST be 1001: the image bakes the Grype vulnerability DB owned by
-    # 1001:0, and grype hits EACCES on it under any other UID.
+    # -- 1001, or any UID whose primary group is GID 0 (OpenShift): the image
+    # bakes the Grype vulnerability DB owned by 1001:0 and group-readable, and
+    # grype hits EACCES on it under any other UID/GID. See backend.podSecurityContext
     runAsUser: 1001
     fsGroup: 0
   # -- Container securityContext of the worker

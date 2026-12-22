@@ -53,7 +53,8 @@ scanWorker:
   colocateWithBackend: true
   concurrency: 1
   scanWorkspaceSizeLimit: 1Gi
-  env: {}
+  env:
+    MAX_CONCURRENT_SCAN_EXTRACTIONS: "1"
   resources:
     requests:
       cpu: 50m

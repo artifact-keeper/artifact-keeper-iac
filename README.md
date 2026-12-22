@@ -109,7 +109,7 @@ artifact-keeper-iac/
 │
 └── monitoring/                    # Observability Stack
     ├── kube-prometheus-values.yaml # Prometheus + Grafana config
-    ├── grafana-dashboard.json      # 12-panel custom dashboard
+    ├── grafana-dashboard.json      # 25-panel custom dashboard
     └── alerting-rules.yaml         # 7 PrometheusRule alerts
 ```
 
@@ -271,7 +271,7 @@ Built on [kube-prometheus-stack](https://github.com/prometheus-community/helm-ch
 
 ### Dashboard Panels
 
-The Grafana dashboard includes 12 panels across 4 rows:
+The Grafana dashboard includes 25 panels across 5 rows:
 
 | Row | Panels |
 |---|---|
@@ -279,6 +279,7 @@ The Grafana dashboard includes 12 panels across 4 rows:
 | **Latency** | P50, P95, P99 response times |
 | **Traffic** | Requests by method, Responses by status, Active connections |
 | **Resources** | Pod CPU, Pod Memory, Pod Restarts |
+| **Scanner Queue** | Queue depth, queue wait, backlog age, worker slots, throughput, scan duration, live consumers, pending and failed jobs, slot utilisation, pending by priority band, scans in flight, scanner health check failures |
 
 ### Alert Rules
 

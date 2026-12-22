@@ -806,7 +806,7 @@ All deployments include restrictive security contexts: non-root users, read-only
 
 Set `serviceMonitor.enabled: true` to create a Prometheus ServiceMonitor that scrapes the backend's `/metrics` endpoint. The scrape interval defaults to 30 seconds and can be adjusted via `serviceMonitor.interval`.
 
-The [monitoring/](../../monitoring/) directory contains a pre-built Grafana dashboard (12 panels across 4 rows) and 7 PrometheusRule alert definitions covering error rates, latency, pod health, storage usage, and database connectivity.
+The [monitoring/](../../monitoring/) directory contains a pre-built Grafana dashboard (25 panels across 5 rows) and 7 PrometheusRule alert definitions covering error rates, latency, pod health, storage usage, and database connectivity.
 
 ### OpenTelemetry
 
@@ -882,6 +882,15 @@ The chart does not bootstrap a mesh. Peers are linked after install through the 
 The [mesh bootstrap guide](../../docs/mesh-bootstrap.md) walks through a two-peer setup end to end. For the replication model itself (push, pull, and mirror modes, sync policies, chunked transfer), see the backend's [Peer Replication docs](https://artifactkeeper.com/docs/advanced/edge-nodes/) and the peer handlers in the [backend repository](https://github.com/artifact-keeper/artifact-keeper/tree/main/backend/src/api/handlers).
 
 ## Upgrading
+
+### Upgrading to 1.13.3
+
+Chart 1.9.56 defaults to backend 1.13.3, web 1.12.2 and scanner-adapter 1.7.6. The trivy server stays on `0.76.0-r6`. Both backend releases are security patches with online migrations. Read the [1.13.2](https://github.com/artifact-keeper/artifact-keeper/releases/tag/v1.13.2) and [1.13.3](https://github.com/artifact-keeper/artifact-keeper/releases/tag/v1.13.3) behaviour changes first: some requests that 1.13.1 served are now refused (quarantined or rejected artifacts on older revisions, PyPI indexes and replication, denied alternatives in license expressions, credential scope on SBOM, approval and promotion routes, repository-scoped tokens on group management). After the upgrade:
+
+- **Re-push any Docker/OCI tag that an earlier restart moved back** to an older image (1.13.2, #6805)
+- **Rescan images whose scan was reused**, so Dependency-Track gets the full SBOM: `POST /api/v1/admin/rescan-for-inventory` (1.13.2, #6792)
+- **Set a distribution on each hosted Debian, RPM and Alpine repository and rescan it**, otherwise their packages read as partially scanned and `block_unscanned` refuses them: `PUT /api/v1/repositories/{key}/security/os-release` (1.13.3, #7363)
+- **Check API tokens and permission rules** against the credential-scope changes (1.13.3, #7364)
 
 ### Upgrading to 1.13.0
 

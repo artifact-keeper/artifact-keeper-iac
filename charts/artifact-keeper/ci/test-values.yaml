@@ -66,7 +66,7 @@ postgres:
   enabled: true
   image:
     repository: postgres
-    tag: "16-alpine"
+    tag: "18-alpine"
   auth:
     username: registry
     # password and secrets.jwtSecret are left unset so ct install exercises the

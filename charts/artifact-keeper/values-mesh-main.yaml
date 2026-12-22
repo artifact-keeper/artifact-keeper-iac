@@ -62,7 +62,7 @@ postgres:
   enabled: true
   image:
     repository: postgres
-    tag: "16-alpine"
+    tag: "18-alpine"
   auth:
     username: registry
     password: registry

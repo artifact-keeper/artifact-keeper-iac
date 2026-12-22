@@ -13,7 +13,7 @@
 #     -f charts/artifact-keeper/values-openshift.yaml \
 #     --set route.host=artifacts.apps.<cluster-domain>
 #
-# The bundled postgres:16-alpine does NOT start under restricted-v2 as-is; use
+# The bundled postgres:18-alpine does NOT start under restricted-v2 as-is; use
 # an external database or see the postgres notes at the bottom first.
 #
 # What this overlay does:
@@ -158,7 +158,7 @@ fleet:
       runAsNonRoot: true
 
 # --- Bundled stateful services: read before enabling on a strict cluster -----
-# postgres:16-alpine (the docker-official image) runs initdb as a fixed UID and
+# postgres:18-alpine (the docker-official image) runs initdb as a fixed UID and
 # will NOT come up under a fully random restricted-v2 UID: initdb refuses a data
 # directory it does not own. Choose one before deploying:
 #   (a) RECOMMENDED: use an external/managed PostgreSQL and set postgres.enabled

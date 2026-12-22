@@ -202,7 +202,7 @@ backend:
     # tagged chart release to drive the image tag. ArgoCD Image Updater pins
     # tags to a digest automatically. For a floating tag such as "dev", set
     # pullPolicy: Always so restarts pick up new builds.
-    tag: "1.13.0"
+    tag: "1.13.3"
     pullPolicy: Always
   # -- Pod-level securityContext. Defaults are image-native: the backend
   # image bakes the Grype vulnerability DB at /home/artifact/.cache/grype
@@ -793,12 +793,12 @@ web:
     # empty ("") to fall back to the chart's appVersion (see backend.image.tag).
     # Note the appVersion tracks the backend generation, so an empty web tag can
     # resolve to a version the web image has not published; pin it here instead.
-    # Concretely: appVersion is currently 1.13.0 while the web frontend's latest
-    # release is 1.12.1, so an empty tag here would resolve to a web image that
+    # Concretely: appVersion is currently 1.13.3 while the web frontend's latest
+    # release is 1.12.2, so an empty tag here would resolve to a web image that
     # does not exist -- keep this pinned rather than empty.
     # Because the two components version independently, expect the appVersion
     # fallback to be unusable for web most of the time -- keep this pinned.
-    tag: "1.12.1"
+    tag: "1.12.2"
     pullPolicy: Always
   podSecurityContext:
     runAsNonRoot: true
@@ -1205,7 +1205,7 @@ trivy:
     # (same release, patched Go dependencies), pinned by digest. Move it
     # together with scannerAdapter.image.tag: with SCANNER_TRIVY_SERVER set,
     # the adapter refuses a server whose trivy release differs from its bundled
-    # client (0.76.0 for adapter 1.7.3, the pair backend 1.13.0 ships), its
+    # client (0.76.0 for adapter 1.7.6, the pair backend 1.13.3 ships), its
     # /probe/ready stays 503 and scans fail closed with "client/server mode
     # needs matching releases".
     tag: "0.76.0-r6@sha256:7fedaaffb5d8702d312f3361707b2528004c33ae6dc57fc5c96d06492ac32bd8"
@@ -1289,6 +1289,84 @@ trivy:
   nodeSelector: {}
   topologySpreadConstraints: []
 
+# -- Dedicated scan-worker Deployment, so grype never execs on a pod serving
+# requests. Enabling it sets SCAN_QUEUE_ENABLED=true on the backend and the
+# worker, and SCAN_WORKER_ENABLED=false on the backend.
+# Needs object storage, RWX or colocateWithBackend, the render says which
+scanWorker:
+  # -- Render the scan-worker Deployment and switch the backend to the durable scan queue. Needs backend 1.12.0 or later, an older image ignores both flags and the worker idles. Not supported in fleet mode. With Dependency-Track on, the worker needs the API key too: dependencyTrack.existingApiKeySecret, a ReadWriteMany backend.sharedConfig, or colocateWithBackend
+  enabled: false
+  # Egress: the worker takes backend.proxy (and through it global.proxy), it is
+  # the same image running the same code. backend.proxy.enabled: false cuts off both.
+  # -- Worker pods. Static, the chart renders no autoscaler for the worker
+  replicaCount: 2
+  # -- Pin workers to the backend's node to share a ReadWriteOnce PVC (RWO scopes
+  # to a node, not a pod). UNSAFE on multi-node zone-scoped storage: nothing pins
+  # the backend, so a rescheduled one hangs. Pin both, or use RWX.
+  colocateWithBackend: false
+  # -- Scan jobs per pod. Keep at or below MAX_CONCURRENT_SCAN_EXTRACTIONS: a
+  # claimed job is invisible to other replicas, so over-claiming parks work.
+  concurrency: 8
+  # -- Scratch for archive extraction and OCI reassembly. emptyDir, since the
+  # workspace is per-scan and the backend already cleans it up.
+  scanWorkspaceSizeLimit: 20Gi
+  # -- Files the inherited backend env expects. The worker shares backend.env, so
+  # a path-valued var with no volume behind it CrashLoops the pod at startup.
+  # Rendered verbatim, like backend.extraVolumes.
+  extraVolumes: []
+  #   - name: custom-ca
+  #     secret: { secretName: my-ca-bundle }
+  # -- Mounts for the worker container, rendered verbatim
+  extraVolumeMounts: []
+  #   - name: custom-ca
+  #     mountPath: /app/ca.crt
+  #     subPath: ca-bundle.crt
+  # -- Extra environment for the worker only. A name the shared backend env also sets (backend.env, backend.environmentSecrets or one the chart sets) is replaced by this value instead of rendering twice. The scan flags are the chart's own and cannot be set here. Credentials belong in backend.environmentSecrets, the same check as backend.env applies
+  env:
+    # -- The default 4 is sized for pods that also serve traffic, this one does not
+    MAX_CONCURRENT_SCAN_EXTRACTIONS: "8"
+  # -- The CPU limit caps scan throughput: a busy worker uses every core it gets,
+  # and at the limit it scans at a flat rate while the queue grows. Raise it with
+  # concurrency, or leave it out where nodes have spare CPU. ephemeral-storage
+  # covers the scan workspace emptyDir (scanWorkspaceSizeLimit), /tmp and
+  # logs, so keep the limit above scanWorkspaceSizeLimit
+  resources:
+    requests:
+      cpu: "1"
+      memory: 4Gi
+      ephemeral-storage: 1Gi
+    limits:
+      cpu: "2"
+      memory: 4Gi
+      ephemeral-storage: 22Gi
+  # -- Extra labels on the worker pods. Empty takes backend.podLabels, so admission webhooks and injectors that act on the backend pods also act on the worker
+  podLabels: {}
+  # -- Extra annotations on the worker pods. Empty takes backend.podAnnotations
+  podAnnotations: {}
+  # -- Pod securityContext of the worker
+  podSecurityContext:
+    runAsNonRoot: true
+    # -- 1001, or any UID whose primary group is GID 0 (OpenShift): the image
+    # bakes the Grype vulnerability DB owned by 1001:0 and group-readable, and
+    # grype hits EACCES on it under any other UID/GID. See backend.podSecurityContext
+    runAsUser: 1001
+    fsGroup: 0
+  # -- Container securityContext of the worker
+  containerSecurityContext:
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+  # -- Per-component scheduling (overrides global)
+  tolerations: []
+  # -- Overrides global.affinity. Cannot be combined with colocateWithBackend, the render says so
+  affinity: {}
+  # -- Overrides global.nodeSelector
+  nodeSelector: {}
+  # -- Overrides global.topologySpreadConstraints
+  topologySpreadConstraints: []
+
 # -- In-house Trivy scanner-adapter
 # Stateless Harbor-protocol scanner-adapter (image
 # artifact-keeper-scanner-adapter) that the backend calls over HTTP via
@@ -1321,11 +1399,11 @@ scannerAdapter:
     # build they first cached. Repoint this alongside backend.image.tag. The
     # deployment renders the tag as `tag | default .Chart.AppVersion`, so
     # leaving this empty ("") would fall back to appVersion and pull a
-    # non-existent tag -- keep it pinned. Backend 1.13.0 ships adapter 1.7.3,
-    # whose bundled trivy is 0.76.0 (image 0.76.0-r6, containerd 2.4.2, Go 1.27.4); when the adapter is pointed at the chart's
+    # non-existent tag -- keep it pinned. Backend 1.13.3 ships adapter 1.7.6,
+    # whose bundled trivy is 0.76.0; when the adapter is pointed at the chart's
     # trivy server (SCANNER_TRIVY_SERVER), trivy.image.tag must be the same
     # trivy release or the adapter refuses to scan.
-    tag: "1.7.3"
+    tag: "1.7.6"
     pullPolicy: IfNotPresent
   # -- Extra environment for the adapter. SCANNER_TRIVY_INSECURE defaults to
   # "true" because the adapter reaches the AK registry over the plain-HTTP

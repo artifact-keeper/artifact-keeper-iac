@@ -468,6 +468,19 @@ To pin any total by hand, set the matching key under
 replaces the computed value outright while the remaining totals stay
 component-aware.
 
+### Scan worker
+
+`scanWorker.enabled: true` moves vulnerability scans off the pods that serve requests ([artifact-keeper#5784](https://github.com/artifact-keeper/artifact-keeper/pull/5784), backend 1.12.0 or later). The backend pods get `SCAN_QUEUE_ENABLED=true` and `SCAN_WORKER_ENABLED=false` and only queue scans, a separate `<fullname>-scan-worker` Deployment runs the backend image with `SCAN_WORKER_ENABLED=true` and claims them, `scanWorker.concurrency` at a time per pod. Off by default, the backend then scans in-process as before.
+
+- The worker reads the artifacts the backend pods wrote, so the render needs one of: object storage (`backend.env.STORAGE_BACKEND` s3, gcs or azure), `ReadWriteMany` in `backend.persistence.accessModes`, or `scanWorker.colocateWithBackend: true` to share a `ReadWriteOnce` volume on the backend's node
+- It shares the backend's env (`backend.env`, secrets, `backend.proxy`), `scanWorker.env` adds to or replaces it, except the scan flags, which the chart sets. Files a `backend.env` path points at need `scanWorker.extraVolumes` and `extraVolumeMounts`
+- With Dependency-Track on, the worker submits the SBOM after each scan, so it needs the API key: set `dependencyTrack.existingApiKeySecret`, or make `backend.sharedConfig` `ReadWriteMany`, or co-locate the worker. Otherwise the render fails
+- It has its own NetworkPolicy under `networkPolicy.enabled`: ingress only from the monitoring peers to the metrics listener, egress to PostgreSQL, OpenSearch, the scanners, Dependency-Track and HTTPS. With `cosign.enabled` it verifies the image signature like the backend pods do
+- Not supported in fleet mode, the render fails
+- With `backend.metricsListener.enabled` it gets a metrics Service and, with `serviceMonitor.enabled`, an endpoint in the ServiceMonitor. The worker alone publishes the queue wait, slot and job metrics. The `ak_scan_queue_*` gauges (depth, oldest pending, consumers) come from every instance with the queue on, the API pods included ([artifact-keeper#6915](https://github.com/artifact-keeper/artifact-keeper/pull/6915), from the worker only before it), so take `max()` of them across pods, never `sum()`
+- The CPU limit caps scan throughput: at the limit a worker scans at a flat rate while the queue grows. Size `replicaCount`, `concurrency` and `resources` together
+- An older backend image ignores both flags: the API pods keep scanning in-process and the worker idles
+
 ### Component Diagram
 
 ```
@@ -882,6 +895,15 @@ The chart does not bootstrap a mesh. Peers are linked after install through the 
 The [mesh bootstrap guide](../../docs/mesh-bootstrap.md) walks through a two-peer setup end to end. For the replication model itself (push, pull, and mirror modes, sync policies, chunked transfer), see the backend's [Peer Replication docs](https://artifactkeeper.com/docs/advanced/edge-nodes/) and the peer handlers in the [backend repository](https://github.com/artifact-keeper/artifact-keeper/tree/main/backend/src/api/handlers).
 
 ## Upgrading
+
+### Upgrading to 1.13.3
+
+Chart 1.9.56 defaults to backend 1.13.3, web 1.12.2 and scanner-adapter 1.7.6. The trivy server stays on `0.76.0-r6`. Both backend releases are security patches with online migrations. Read the [1.13.2](https://github.com/artifact-keeper/artifact-keeper/releases/tag/v1.13.2) and [1.13.3](https://github.com/artifact-keeper/artifact-keeper/releases/tag/v1.13.3) behaviour changes first: some requests that 1.13.1 served are now refused (quarantined or rejected artifacts on older revisions, PyPI indexes and replication, denied alternatives in license expressions, credential scope on SBOM, approval and promotion routes, repository-scoped tokens on group management). After the upgrade:
+
+- **Re-push any Docker/OCI tag that an earlier restart moved back** to an older image (1.13.2, #6805)
+- **Rescan images whose scan was reused**, so Dependency-Track gets the full SBOM: `POST /api/v1/admin/rescan-for-inventory` (1.13.2, #6792)
+- **Set a distribution on each hosted Debian, RPM and Alpine repository and rescan it**, otherwise their packages read as partially scanned and `block_unscanned` refuses them: `PUT /api/v1/repositories/{key}/security/os-release` (1.13.3, #7363)
+- **Check API tokens and permission rules** against the credential-scope changes (1.13.3, #7364)
 
 ### Upgrading to 1.13.0
 

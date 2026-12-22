@@ -227,7 +227,7 @@ class ReuseValuesTests(unittest.TestCase):
     so keys added in this chart are absent. Null removes them here."""
 
     MISSING = {
-        "backend": {"allowCredentialsInEnv": None},
+        "backend": {"allowCredentialsInEnv": None, "migrationJob": None},
         "opensearch": {"networkPolicy": None},
         "networkPolicy": {"monitoringNamespace": None, "monitoringPeers": None},
         "serviceMonitor": {"labels": None, "enabled": True},

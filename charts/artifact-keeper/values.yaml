@@ -771,12 +771,17 @@ backend:
   # (`artifact-keeper db-migrate`) instead of in the backend pods at startup.
   # On upgrades the Deployment then starts with SKIP_MIGRATIONS=true, so a long
   # migration is bounded by activeDeadlineSeconds, not by the startup probe.
-  # A first install has no Job and the backend migrates the empty database
-  # itself. Needs a backend image with the db-migrate subcommand
-  # (artifact-keeper#6298, backend 1.13.0). The render fails when
-  # backend.image.tag is an older release, because an older image runs the
-  # server in the Job and the upgrade waits on it. Tags that are not a version
-  # (dev, a digest only) are not checked.
+  # The old pods keep serving on the new schema while the Job runs, whatever
+  # backend.strategy says, so use it only for upgrades that support rolling and
+  # scale the backend to zero first for any other. helm install renders no Job
+  # and the backend migrates the empty database itself. Argo CD runs the hook
+  # as PreSync on every sync including the first, where it cannot succeed, so
+  # there enable it only after the first successful sync (and SKIP_MIGRATIONS
+  # is not set). Needs a backend image with the db-migrate subcommand
+  # (artifact-keeper#6298, backend 1.13.0). The render fails when the backend
+  # image tag is an older release, because an older image runs the server in
+  # the Job and the upgrade waits on it. Tags that are not a version (dev, a
+  # digest only) are not checked.
   migrationJob:
     # -- Render the pre-upgrade migration Job and set SKIP_MIGRATIONS=true on the backend during upgrades
     enabled: false

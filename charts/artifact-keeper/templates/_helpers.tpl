@@ -899,6 +899,41 @@ Web resources. Preset block in fleet mode, otherwise the per-component value.
 {{- end -}}
 
 {{/*
+The cosign verify-image-signature init container. Every pod that runs a
+backend image renders it when cosign.enabled is true, so a pod never starts
+an image that fails verification.
+Call: include "artifact-keeper.cosignVerifyInitContainer" (dict "image" <reference the pod runs> "ctx" $)
+*/}}
+{{- define "artifact-keeper.cosignVerifyInitContainer" -}}
+{{- $ := .ctx -}}
+- name: verify-image-signature
+  image: {{ include "artifact-keeper.image" (dict "image" $.Values.cosign.image "context" $) | quote }}
+  command: ["cosign", "verify",
+    "--certificate-oidc-issuer={{ $.Values.cosign.certificateOidcIssuer }}",
+    "--certificate-identity-regexp={{ $.Values.cosign.certificateIdentityRegexp }}",
+    {{ .image | quote }}]
+  {{- /* cosign reaches Rekor/Fulcio and the registry, so behind a
+         proxy-only egress it needs the backend's proxy settings. */}}
+  {{- with (include "artifact-keeper.proxyEnv" (dict "proxy" $.Values.backend.proxy "ctx" $)) }}
+  env:
+    {{- . | trim | nindent 4 }}
+  {{- end }}
+  {{- with $.Values.backend.initContainerSecurityContext }}
+  securityContext:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+      ephemeral-storage: 64Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+      ephemeral-storage: 128Mi
+{{- end -}}
+
+{{/*
 Ingress host. Fleet instances derive it from fleet.host; otherwise ingress.host.
 */}}
 {{- define "artifact-keeper.ingressHost" -}}

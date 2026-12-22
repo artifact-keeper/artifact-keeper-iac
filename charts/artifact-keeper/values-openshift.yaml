@@ -131,6 +131,11 @@ scannerAdapter:
     runAsUser: null
     fsGroup: null
 
+scanWorker:
+  podSecurityContext:
+    runAsUser: null
+    fsGroup: null
+
 dependencyTrack:
   podSecurityContext:
     runAsUser: null

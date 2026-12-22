@@ -1,0 +1,32 @@
+{{/*
+Metrics-only Service for the scan worker.
+
+The worker serves no client traffic, so this exists purely to give Prometheus
+something to select. It matters because the worker loop, off on the API pods
+whenever this Deployment exists, is the only source of ak_scan_queue_wait_seconds,
+ak_scan_worker_slots_* and ak_scan_jobs_total. Without this Service nothing
+scrapes them. The ak_scan_queue_* gauges (depth, oldest pending, consumers) come
+from every instance with the queue on (artifact-keeper#6915, from the worker
+only before it), so take max() of them across pods, never sum()
+
+Headless: there is nothing to load-balance.
+*/}}
+{{- if and (eq (include "artifact-keeper.scanWorker.enabled" .) "true") .Values.backend.metricsListener.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "artifact-keeper.fullname" . }}-scan-worker-metrics
+  labels:
+    {{- include "artifact-keeper.labels" . | nindent 4 }}
+    app.kubernetes.io/component: scan-worker
+spec:
+  type: ClusterIP
+  clusterIP: None
+  ports:
+    - name: metrics
+      port: {{ .Values.backend.metricsListener.port }}
+      targetPort: metrics
+      protocol: TCP
+  selector:
+    {{- include "artifact-keeper.scanWorker.selectorLabels" . | nindent 4 }}
+{{- end }}

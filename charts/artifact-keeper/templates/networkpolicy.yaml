@@ -250,6 +250,11 @@ spec:
         - podSelector:
             matchLabels:
               {{- include "artifact-keeper.backend.selectorLabels" . | nindent 14 }}
+        {{- if eq (include "artifact-keeper.scanWorker.enabled" .) "true" }}
+        - podSelector:
+            matchLabels:
+              {{- include "artifact-keeper.scanWorker.selectorLabels" . | nindent 14 }}
+        {{- end }}
       ports:
         - port: 8090
           protocol: TCP
@@ -283,6 +288,11 @@ spec:
         - podSelector:
             matchLabels:
               {{- include "artifact-keeper.backend.selectorLabels" . | nindent 14 }}
+        {{- if eq (include "artifact-keeper.scanWorker.enabled" .) "true" }}
+        - podSelector:
+            matchLabels:
+              {{- include "artifact-keeper.scanWorker.selectorLabels" . | nindent 14 }}
+        {{- end }}
       ports:
         - port: 8090
           protocol: TCP
@@ -323,6 +333,11 @@ spec:
         - podSelector:
             matchLabels:
               {{- include "artifact-keeper.backend.selectorLabels" . | nindent 14 }}
+        {{- if eq (include "artifact-keeper.scanWorker.enabled" .) "true" }}
+        - podSelector:
+            matchLabels:
+              {{- include "artifact-keeper.scanWorker.selectorLabels" . | nindent 14 }}
+        {{- end }}
         # dtrack-init Job uses dtrack selector labels
         - podSelector:
             matchLabels:
@@ -370,12 +385,87 @@ spec:
         - podSelector:
             matchLabels:
               {{- include "artifact-keeper.backend.selectorLabels" . | nindent 14 }}
+        {{- if eq (include "artifact-keeper.scanWorker.enabled" .) "true" }}
+        - podSelector:
+            matchLabels:
+              {{- include "artifact-keeper.scanWorker.selectorLabels" . | nindent 14 }}
+        {{- end }}
         - podSelector:
             matchLabels:
               {{- include "artifact-keeper.dtrack.selectorLabels" . | nindent 14 }}
       ports:
         - port: 5432
           protocol: TCP
+{{- if eq (include "artifact-keeper.scanWorker.enabled" .) "true" }}
+---
+# Scan worker: same image and credentials as the backend, but no client
+# traffic. Ingress only for Prometheus on the metrics listener, egress what the
+# scan pipeline reaches: PostgreSQL, OpenSearch, the scanners,
+# Dependency-Track and HTTPS (object storage, upstream registries).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "artifact-keeper.fullname" . }}-scan-worker
+  labels:
+    {{- include "artifact-keeper.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "artifact-keeper.scanWorker.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  {{- if .Values.backend.metricsListener.enabled }}
+  ingress:
+    - from:
+        {{- include "artifact-keeper.networkPolicy.monitoringPeers" . | trim | nindent 8 }}
+      ports:
+        - port: {{ .Values.backend.metricsListener.port }}
+          protocol: TCP
+  {{- else }}
+  ingress: []
+  {{- end }}
+  egress:
+    - ports:
+        {{- include "artifact-keeper.networkPolicy.dnsPorts" . | trim | nindent 8 }}
+    # PostgreSQL, in-cluster or external, as on the backend policy
+    - ports:
+        - port: 5432
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "artifact-keeper.opensearch.selectorLabels" . | nindent 14 }}
+      ports:
+        - port: 9200
+          protocol: TCP
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "artifact-keeper.trivy.selectorLabels" . | nindent 14 }}
+      ports:
+        - port: 8090
+          protocol: TCP
+    {{- if .Values.scannerAdapter.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "artifact-keeper.scannerAdapter.selectorLabels" . | nindent 14 }}
+      ports:
+        - port: 8090
+          protocol: TCP
+    {{- end }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "artifact-keeper.dtrack.selectorLabels" . | nindent 14 }}
+      ports:
+        - port: 8080
+          protocol: TCP
+    - ports:
+        - port: 443
+          protocol: TCP
+{{- end }}
 {{- end }}
 {{- /*
 OpenSearch renders on its own switch as well as networkPolicy.enabled (#376).
@@ -407,6 +497,11 @@ spec:
         - podSelector:
             matchLabels:
               {{- include "artifact-keeper.backend.selectorLabels" . | nindent 14 }}
+        {{- if eq (include "artifact-keeper.scanWorker.enabled" .) "true" }}
+        - podSelector:
+            matchLabels:
+              {{- include "artifact-keeper.scanWorker.selectorLabels" . | nindent 14 }}
+        {{- end }}
         {{- with (dig "networkPolicy" "extraFrom" list .Values.opensearch) }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

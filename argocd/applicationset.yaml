@@ -56,10 +56,17 @@ spec:
         app.kubernetes.io/part-of: artifact-keeper
         environment: "{{ .env }}"
       annotations:
-        argocd-image-updater.argoproj.io/image-list: "backend=ghcr.io/artifact-keeper/artifact-keeper-backend:{{ .imageTag }}, web=ghcr.io/artifact-keeper/artifact-keeper-web:{{ .imageTag }}"
+        # A digest pin of dev cannot be turned into its -scanner variant by the
+        # chart, so the digest-tracked environments follow the -scanner image
+        # too and write it to backend.image.scannerTag. Semver tags need no
+        # entry, the chart derives their -scanner tag.
+        argocd-image-updater.argoproj.io/image-list: 'backend=ghcr.io/artifact-keeper/artifact-keeper-backend:{{ .imageTag }}, web=ghcr.io/artifact-keeper/artifact-keeper-web:{{ .imageTag }}{{ if eq .imageUpdateStrategy "digest" }}, backendscanner=ghcr.io/artifact-keeper/artifact-keeper-backend:{{ .imageTag }}-scanner{{ end }}'
         argocd-image-updater.argoproj.io/backend.update-strategy: "{{ .imageUpdateStrategy }}"
         argocd-image-updater.argoproj.io/backend.helm.image-name: backend.image.repository
         argocd-image-updater.argoproj.io/backend.helm.image-tag: backend.image.tag
+        argocd-image-updater.argoproj.io/backendscanner.update-strategy: "{{ .imageUpdateStrategy }}"
+        argocd-image-updater.argoproj.io/backendscanner.helm.image-name: backend.image.repository
+        argocd-image-updater.argoproj.io/backendscanner.helm.image-tag: backend.image.scannerTag
         argocd-image-updater.argoproj.io/web.update-strategy: "{{ .imageUpdateStrategy }}"
         argocd-image-updater.argoproj.io/web.helm.image-name: web.image.repository
         argocd-image-updater.argoproj.io/web.helm.image-tag: web.image.tag

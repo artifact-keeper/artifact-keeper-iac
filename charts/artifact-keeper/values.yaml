@@ -206,8 +206,11 @@ backend:
     # -- Tag of the image variant with grype, run by the pod that scans: the scan
     # worker with scanWorker.enabled, the backend otherwise. Empty derives
     # `<tag>-scanner` from backend 1.14.0, whose default image has no grype, and
-    # keeps an older tag as is. Set it when the tag is pinned by digest, such as
-    # "1.14.0-scanner@sha256:..."
+    # keeps an older tag as is. Only tags whose variant is published get the
+    # suffix (X.Y.Z, X.Y, X.Y-dev from 1.14, and dev), others such as latest
+    # stay as is. Set it when the tag is pinned by digest, such as
+    # "1.14.0-scanner@sha256:...", or for a tag the chart leaves alone. A complete
+    # reference in backend.image.repository wins over it
     scannerTag: ""
     pullPolicy: Always
   # -- Pod-level securityContext. Defaults are image-native: the backend

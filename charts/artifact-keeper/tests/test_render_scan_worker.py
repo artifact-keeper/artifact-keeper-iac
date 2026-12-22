@@ -148,6 +148,44 @@ class ScanWorkerTests(unittest.TestCase):
                 backend = render({"backend": {"image": {"tag": tag}}})["backend"]
                 self.assertTrue(container(backend)["image"].endswith(":" + tag))
 
+    def test_suffix_only_where_the_variant_is_published(self):
+        cases = {
+            "1.14": "1.14-scanner", "1.14-dev": "1.14-dev-scanner", "dev": "dev-scanner",
+            "1.14.0-rc.1": "1.14.0-rc.1-scanner",
+            # these predate the split or have no published -scanner tag
+            "1.13": "1.13", "1.12": "1.12", "1.13-dev": "1.13-dev",
+            "latest": "latest", "sha-0123abc": "sha-0123abc", "latest@sha256:abc": "latest@sha256:abc",
+        }
+        for tag, expected in cases.items():
+            with self.subTest(tag=tag):
+                backend = render({"backend": {"image": {"tag": tag}}})["backend"]
+                self.assertEqual(container(backend)["image"], "ghcr.io/artifact-keeper/artifact-keeper-backend:" + expected)
+
+    def test_a_digest_pinned_dev_tag_takes_the_scanner_tag(self):
+        # what Argo CD Image Updater writes for the dev and staging applications
+        result = helm({"backend": {"image": {"tag": "dev@sha256:" + "a" * 64}}})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("set backend.image.scannerTag", result.stderr)
+        pinned = "dev-scanner@sha256:" + "b" * 64
+        backend = render({"backend": {"image": {"tag": "dev@sha256:" + "a" * 64, "scannerTag": pinned}}})["backend"]
+        self.assertTrue(container(backend)["image"].endswith(":" + pinned))
+
+    def test_argocd_digest_applications_track_the_scanner_image(self):
+        for name in ("applicationset.yaml", "mesh-test-applicationset.yaml"):
+            with self.subTest(name=name):
+                text = (CHART.parents[1] / "argocd" / name).read_text()
+                self.assertRegex(text, r"backendscanner=ghcr\.io/artifact-keeper/artifact-keeper-backend:[^,\s']*-scanner")
+                self.assertIn("argocd-image-updater.argoproj.io/backendscanner.helm.image-tag: backend.image.scannerTag", text)
+
+    def test_cosign_verifies_the_scanner_variant_on_the_worker(self):
+        values = {**ON_S3, "backend": {**ON_S3["backend"], "image": {"tag": "1.14.0"}}, "cosign": {"enabled": True}}
+        deployments = render(values)
+        for component, suffix in (("scan-worker", "1.14.0-scanner"), ("backend", "1.14.0")):
+            with self.subTest(component=component):
+                (verify,) = pod(deployments[component])["initContainers"][:1]
+                self.assertEqual(verify["command"][-1], container(deployments[component])["image"])
+                self.assertTrue(verify["command"][-1].endswith(":" + suffix))
+
     def test_a_digest_pinned_tag_needs_the_scanner_tag(self):
         result = helm({"backend": {"image": {"tag": "1.14.0@sha256:abc"}}})
         self.assertNotEqual(result.returncode, 0)

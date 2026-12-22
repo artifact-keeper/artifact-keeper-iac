@@ -63,8 +63,13 @@ An optional defaultTag preserves component-specific appVersion fallbacks.
 
 {{/*
 The backend image for the pod that runs grype. From 1.14.0 the plain backend
-image has no grype and `<tag>-scanner` carries it. Older tags, the alpine
-variant and a tag that already names the scanner variant stay as they are.
+image has no grype and `<tag>-scanner` carries it. The suffix is added only
+where that variant is published: X.Y.Z, X.Y and X.Y-dev from 1.14, and the
+floating dev tag. Older versions, the alpine variant, a tag that already names
+the scanner variant and every other tag (latest, sha-..., custom builds) stay
+as they are, so set backend.image.scannerTag for those once they point at 1.14
+or later. A digest pin of a tag that would get the suffix cannot be derived and
+needs scannerTag, which the Argo CD Image Updater sets in argocd/.
 */}}
 {{- define "artifact-keeper.backend.scannerImage" -}}
 {{- $image := .Values.backend.image -}}
@@ -72,16 +77,22 @@ variant and a tag that already names the scanner variant stay as they are.
 {{- $scannerTag := $image.scannerTag | default "" -}}
 {{- if not $scannerTag -}}
   {{- $version := first (splitList "@" $tag) -}}
-  {{- $bundlesGrype := or (hasSuffix "-alpine" $version) (hasSuffix "-scanner" $version) -}}
-  {{- if regexMatch `^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$` $version -}}
-    {{- $bundlesGrype = or $bundlesGrype (semverCompare "<1.14.0-0" $version) -}}
+  {{- $published := eq $version "dev" -}}
+  {{- if not (or (hasSuffix "-alpine" $version) (hasSuffix "-scanner" $version)) -}}
+    {{- $semver := regexFind `^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$` $version -}}
+    {{- $series := regexFind `^v?[0-9]+\.[0-9]+(-dev)?$` $version -}}
+    {{- if $semver -}}
+      {{- $published = semverCompare ">=1.14.0-0" $version -}}
+    {{- else if $series -}}
+      {{- $published = semverCompare ">=1.14.0-0" (printf "%s.0" (trimSuffix "-dev" $version)) -}}
+    {{- end -}}
   {{- end -}}
-  {{- if $bundlesGrype -}}
+  {{- if not $published -}}
     {{- $scannerTag = $tag -}}
   {{- else if contains "@" $tag -}}
-    {{- fail (printf "backend.image.tag %q is pinned by digest, so its -scanner variant cannot be derived: set backend.image.scannerTag too, such as 1.14.0-scanner@sha256:..." $tag) -}}
+    {{- fail (printf "backend.image.tag %q is pinned by digest, so its -scanner variant cannot be derived: set backend.image.scannerTag too, such as 1.14.0-scanner@sha256:... (the Argo CD Image Updater can track it, see argocd/applicationset.yaml)" $tag) -}}
   {{- else -}}
-    {{- $scannerTag = printf "%s-scanner" $tag -}}
+    {{- $scannerTag = printf "%s-scanner" $version -}}
   {{- end -}}
 {{- end -}}
 {{- include "artifact-keeper.image" (dict "image" (dict "repository" $image.repository "tag" $scannerTag) "context" .) -}}

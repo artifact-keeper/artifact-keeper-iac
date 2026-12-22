@@ -481,7 +481,13 @@ component-aware.
 - The CPU limit caps scan throughput: at the limit a worker scans at a flat rate while the queue grows. Size `replicaCount`, `concurrency` and `resources` together
 - An older backend image ignores both flags: the API pods keep scanning in-process and the worker idles
 
-From backend 1.14.0 the default image has no grype, and `<tag>-scanner` carries it ([artifact-keeper#5971](https://github.com/artifact-keeper/artifact-keeper/issues/5971)). The pod that scans runs that variant: the scan worker with `scanWorker.enabled`, the backend pods otherwise. Older tags and `-alpine` stay as they are, they still bundle grype. A tag pinned by digest needs `backend.image.scannerTag` as well, such as `1.13.0-scanner@sha256:...`
+From backend 1.14.0 the default image has no grype, and `<tag>-scanner` carries it ([artifact-keeper#5971](https://github.com/artifact-keeper/artifact-keeper/issues/5971)). The pod that scans runs that variant: the scan worker with `scanWorker.enabled`, the backend pods otherwise. The chart adds the suffix only where that variant is published:
+
+- `X.Y.Z`, `X.Y` and `X.Y-dev` from 1.14, and `dev`, get `-scanner`
+- Older versions (`1.13.3`, `1.13`, `1.13-dev`), `-alpine` and `-scanner` tags stay as they are, the older ones still bundle grype
+- Every other tag (`latest`, `sha-...`, custom builds) stays as it is. Set `backend.image.scannerTag` (such as `latest-scanner`) once it points at 1.14 or later, or the scanning pod runs without grype
+- A tag pinned by digest that would get the suffix (`1.14.0@sha256:...`, `dev@sha256:...`) fails the render until `backend.image.scannerTag` is set as well, such as `1.14.0-scanner@sha256:...`. The Argo CD ApplicationSets in `argocd/` have Image Updater track the `-scanner` image and write it there
+- A complete reference in `backend.image.repository` (`...:1.14.0` or `...@sha256:...`) wins over both tags, so the scanning pod runs that image as is. Name the `-scanner` image there yourself
 
 ### Component Diagram
 

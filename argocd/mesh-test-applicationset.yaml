@@ -44,10 +44,15 @@ spec:
         environment: mesh-test
         mesh-role: "{{name}}"
       annotations:
-        argocd-image-updater.argoproj.io/image-list: backend=ghcr.io/artifact-keeper/artifact-keeper-backend:dev, web=ghcr.io/artifact-keeper/artifact-keeper-web:dev
+        # The chart cannot derive the -scanner variant of a digest pin, so the
+        # -scanner image is tracked too and written to backend.image.scannerTag
+        argocd-image-updater.argoproj.io/image-list: backend=ghcr.io/artifact-keeper/artifact-keeper-backend:dev, web=ghcr.io/artifact-keeper/artifact-keeper-web:dev, backendscanner=ghcr.io/artifact-keeper/artifact-keeper-backend:dev-scanner
         argocd-image-updater.argoproj.io/backend.update-strategy: digest
         argocd-image-updater.argoproj.io/backend.helm.image-name: backend.image.repository
         argocd-image-updater.argoproj.io/backend.helm.image-tag: backend.image.tag
+        argocd-image-updater.argoproj.io/backendscanner.update-strategy: digest
+        argocd-image-updater.argoproj.io/backendscanner.helm.image-name: backend.image.repository
+        argocd-image-updater.argoproj.io/backendscanner.helm.image-tag: backend.image.scannerTag
         argocd-image-updater.argoproj.io/web.update-strategy: digest
         argocd-image-updater.argoproj.io/web.helm.image-name: web.image.repository
         argocd-image-updater.argoproj.io/web.helm.image-tag: web.image.tag

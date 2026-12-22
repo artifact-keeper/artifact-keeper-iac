@@ -8,6 +8,20 @@
         "nginxAnnotations": {"type": "boolean"}
       }
     },
+    "externalDatabase": {
+      "type": "object",
+      "properties": {
+        "tls": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sslMode": {"enum": ["", "disable", "prefer", "require", "verify-ca", "verify-full"]},
+            "caSecret": {"type": "string"},
+            "caSecretKey": {"type": "string", "pattern": "^[A-Za-z0-9._-]+$"}
+          }
+        }
+      }
+    },
     "secrets": {
       "type": "object",
       "properties": {

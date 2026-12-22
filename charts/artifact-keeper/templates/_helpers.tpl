@@ -227,6 +227,75 @@ postgresql://{{ .Values.externalDatabase.username }}:{{ .Values.externalDatabase
 {{- end }}
 
 {{/*
+External PostgreSQL TLS options are opt-in. The CA is projected as a
+directory, so a Secret update does not leave a subPath mount pinned.
+*/}}
+{{- define "artifact-keeper.externalDatabaseCaPath" -}}
+/etc/artifact-keeper/postgres-tls/ca.crt
+{{- end -}}
+
+{{- define "artifact-keeper.validateExternalDatabaseTls" -}}
+{{- $tls := .Values.externalDatabase.tls | default dict -}}
+{{- $mode := $tls.sslMode | default "" -}}
+{{- $verify := has $mode (list "verify-ca" "verify-full") -}}
+{{- if and .Values.postgres.enabled (or $mode $tls.caSecret) -}}
+{{- fail "externalDatabase.tls requires postgres.enabled=false" -}}
+{{- else if and $verify (not $tls.caSecret) -}}
+{{- fail "externalDatabase.tls.caSecret is required with verify-ca or verify-full" -}}
+{{- else if and $tls.caSecret (not $verify) -}}
+{{- fail "externalDatabase.tls.caSecret requires sslMode verify-ca or verify-full" -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "artifact-keeper.externalDatabaseTlsEnv" -}}
+{{- $tls := .Values.externalDatabase.tls | default dict -}}
+{{- $mode := $tls.sslMode | default "" -}}
+{{- if $mode }}
+- name: PGSSLMODE
+  value: {{ $mode | quote }}
+{{- end -}}
+{{- if $tls.caSecret }}
+- name: PGSSLROOTCERT
+  value: {{ include "artifact-keeper.externalDatabaseCaPath" . | quote }}
+{{- end -}}
+{{- end -}}
+
+{{- define "artifact-keeper.externalDatabaseTlsMount" -}}
+{{- $tls := .Values.externalDatabase.tls | default dict -}}
+{{- if and (not .Values.postgres.enabled) $tls.caSecret -}}
+- name: external-database-ca
+  mountPath: {{ include "artifact-keeper.externalDatabaseCaPath" . | dir | quote }}
+  readOnly: true
+{{- end -}}
+{{- end -}}
+
+{{- define "artifact-keeper.externalDatabaseTlsVolume" -}}
+{{- $tls := .Values.externalDatabase.tls | default dict -}}
+{{- if and (not .Values.postgres.enabled) $tls.caSecret -}}
+- name: external-database-ca
+  secret:
+    secretName: {{ $tls.caSecret | quote }}
+    items:
+      - key: {{ $tls.caSecretKey | default "ca.crt" | quote }}
+        path: ca.crt
+{{- end -}}
+{{- end -}}
+
+{{- define "artifact-keeper.externalDatabaseJdbcTls" -}}
+{{- $tls := .Values.externalDatabase.tls | default dict -}}
+{{- $params := list -}}
+{{- if $tls.sslMode -}}
+{{- $params = append $params (printf "sslmode=%s" ($tls.sslMode | urlquery)) -}}
+{{- end -}}
+{{- if $tls.caSecret -}}
+{{- $params = append $params (printf "sslrootcert=%s" (include "artifact-keeper.externalDatabaseCaPath" . | urlquery)) -}}
+{{- end -}}
+{{- if $params -}}
+?{{ join "&" $params }}
+{{- end -}}
+{{- end -}}
+
+{{/*
 ServiceAccount name
 */}}
 {{- define "artifact-keeper.serviceAccountName" -}}

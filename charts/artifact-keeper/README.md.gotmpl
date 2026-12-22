@@ -401,6 +401,43 @@ helm install ak charts/artifact-keeper/ \
   --set secrets.jwtSecret=$(openssl rand 64 | openssl base64 -A)
 ```
 
+#### Verify the external PostgreSQL server
+
+Create a Secret in the chart's namespace with the database CA certificate or
+chain, then enable verification:
+
+```yaml
+postgres:
+  enabled: false
+externalDatabase:
+  tls:
+    sslMode: verify-full
+    caSecret: external-postgres-ca
+    caSecretKey: ca.crt
+```
+
+The backend and fleet database bootstrap use PostgreSQL's `PGSSLMODE` and
+`PGSSLROOTCERT` settings. Dependency-Track uses the equivalent JDBC settings.
+Use a database DNS name that matches the server certificate. The fleet bootstrap
+host also needs to match its certificate when fleet mode is in use.
+
+Set `postgres.enabled=false` before configuring external TLS. Use `verify-full`
+to check both the certificate chain and the hostname. With `verify-ca`, SQLx
+skips the hostname check and trusts its bundled public roots in addition to
+the supplied CA. The chart rejects a CA with any other mode, including
+`require`, which encrypts the connection without authenticating the server in
+SQLx. The chart also rejects `allow` because SQLx 0.9 treats it as `disable`.
+
+SQLx caches its TLS connector. Restart the backend after changing the CA
+Secret. During rotation, deploy a bundle containing both CAs and restart
+before switching the server certificate. Remove the old CA and restart
+again once all servers use the new chain.
+
+When providing `DATABASE_URL` through an existing Secret, omit any `sslmode`
+and `sslrootcert` URL parameters to use the chart settings. SQLx gives explicit
+URL parameters precedence over the environment. The chart keeps the existing
+Secret and connection URL intact.
+
 ### Smoke / Release-Gate Testing
 
 `values-smoke.yaml` is the canonical overlay for smoke installs and the release-gate test suites in [artifact-keeper-test](https://github.com/artifact-keeper/artifact-keeper-test). It pins resource requests to fit a 4 CPU / 8 Gi namespace, sets a non-default admin password, exempts the `admin` user from rate limiting, and disables every external dependency the smoke can't satisfy (Trivy, DependencyTrack, ingress, ServiceMonitor, NetworkPolicy, External Secrets, edge replication, cosign verification).

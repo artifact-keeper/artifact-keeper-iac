@@ -98,6 +98,12 @@ class BackendProbeRenderTests(unittest.TestCase):
             c = backend_container(
                 {"backend": {"startupProbe": {"failureThreshold": 360}}}, chart=chart,
             )
+            c_http = backend_container(
+                {"backend": {"startupProbe": {"httpGet": {"path": "/livez"}}}}, chart=chart,
+            )
+            c_tcp = backend_container(
+                {"backend": {"startupProbe": {"tcpSocket": {"port": "http"}}}}, chart=chart,
+            )
         self.assertEqual(c["startupProbe"], {
             "httpGet": {"path": "/readyz", "port": "http"},
             "periodSeconds": 5,
@@ -105,6 +111,18 @@ class BackendProbeRenderTests(unittest.TestCase):
             "failureThreshold": 360,
         })
         self.assertEqual(c["livenessProbe"]["httpGet"]["path"], "/livez")
+        self.assertEqual(c_http["startupProbe"], {
+            "httpGet": {"path": "/livez", "port": "http"},
+            "periodSeconds": 5,
+            "timeoutSeconds": 5,
+            "failureThreshold": 30,
+        })
+        self.assertEqual(c_tcp["startupProbe"], {
+            "tcpSocket": {"port": "http"},
+            "periodSeconds": 5,
+            "timeoutSeconds": 5,
+            "failureThreshold": 30,
+        })
 
     def test_disabled_probe_is_omitted(self):
         c = backend_container({"backend": {"startupProbe": {"enabled": False}}})

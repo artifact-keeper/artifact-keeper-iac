@@ -767,9 +767,11 @@ backend:
     create: true
     annotations: {}
     name: ""
-  # -- Startup probe for the backend container. Set `enabled: false` to omit.
-  # Raise `failureThreshold` or `periodSeconds` when upgrading large catalogs
-  # whose database migrations exceed the default 150s budget (#448).
+  # -- Startup probe for the backend container. Set `enabled: false` to omit
+  # (disabling it lets `livenessProbe` run from container start, which restarts
+  # migrations after ~75s under default liveness timings). For long migrations
+  # that exceed the default 150s budget, raise `failureThreshold` or
+  # `periodSeconds` instead (#448).
   # To switch handler type, set `httpGet: null` alongside `tcpSocket`, `exec` or `grpc`.
   startupProbe:
     enabled: true

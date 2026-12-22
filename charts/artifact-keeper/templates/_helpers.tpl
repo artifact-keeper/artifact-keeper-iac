@@ -1339,9 +1339,11 @@ handler, as with `helm upgrade --reuse-values` from a release without these keys
   {{- end -}}
   {{- if $enabled -}}
     {{- $probe := omit $val "enabled" -}}
-    {{- if not (or (hasKey $probe "httpGet") (hasKey $probe "tcpSocket") (hasKey $probe "exec") (hasKey $probe "grpc")) -}}
-      {{- $probe = mergeOverwrite (deepCopy .default) $probe -}}
+    {{- $defaults := deepCopy .default -}}
+    {{- if or (hasKey $probe "tcpSocket") (hasKey $probe "exec") (hasKey $probe "grpc") -}}
+      {{- $defaults = omit $defaults "httpGet" -}}
     {{- end -}}
+    {{- $probe = mergeOverwrite $defaults $probe -}}
     {{- if $probe -}}
       {{- toYaml $probe -}}
     {{- end -}}

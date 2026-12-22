@@ -18,6 +18,7 @@ metadata:
 spec:
   type: ClusterIP
   # Scan jobs live in adapter memory: a status poll that lands on another replica gets "unknown scan id".
+  # ClientIP pins all traffic from one backend pod to one adapter replica, so extra adapter replicas only take load from other backend pods.
   sessionAffinity: ClientIP
   ports:
     - name: http

@@ -11,7 +11,7 @@ only before it), so take max() of them across pods, never sum()
 
 Headless: there is nothing to load-balance.
 */}}
-{{- if and .Values.scanWorker.enabled .Values.backend.metricsListener.enabled }}
+{{- if and (eq (include "artifact-keeper.scanWorker.enabled" .) "true") .Values.backend.metricsListener.enabled }}
 apiVersion: v1
 kind: Service
 metadata:

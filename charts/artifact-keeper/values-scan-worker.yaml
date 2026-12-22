@@ -22,3 +22,8 @@ serviceMonitor:
 scanWorker:
   enabled: true
   replicaCount: 2
+
+# The worker submits SBOMs and cannot mount the ReadWriteOnce shared-config
+# volume from another node, so the API key comes from a Secret
+dependencyTrack:
+  existingApiKeySecret: ci-dtrack-api-key

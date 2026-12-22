@@ -92,7 +92,7 @@ The image of the backend container: the scanner variant when it scans in
 process, the plain image when a scan worker does.
 */}}
 {{- define "artifact-keeper.backend.serverImage" -}}
-{{- if .Values.scanWorker.enabled -}}
+{{- if eq (include "artifact-keeper.scanWorker.enabled" .) "true" -}}
 {{- include "artifact-keeper.image" (dict "image" .Values.backend.image "defaultTag" .Chart.AppVersion "context" .) -}}
 {{- else -}}
 {{- include "artifact-keeper.backend.scannerImage" . -}}
@@ -155,6 +155,15 @@ Scan-worker selector labels
 {{- define "artifact-keeper.scanWorker.selectorLabels" -}}
 {{ include "artifact-keeper.selectorLabels" . }}
 app.kubernetes.io/component: scan-worker
+{{- end }}
+
+{{/*
+"true" when the scan-worker Deployment is on. `helm upgrade --reuse-values`
+from a chart before scanWorker keeps the previous defaults, which have no
+scanWorker block, so read it nil-safe.
+*/}}
+{{- define "artifact-keeper.scanWorker.enabled" -}}
+{{- if dig "enabled" false (.Values.scanWorker | default dict) -}}true{{- end -}}
 {{- end }}
 
 {{/*
@@ -578,6 +587,16 @@ counts only when it carries a password. Empty values are placeholders and pass.
 {{- range $secretEnv -}}
 {{- $_ := unset $env . -}}
 {{- end -}}
+{{- include "artifact-keeper.envCredentials" (dict "env" $env) -}}
+{{- end -}}
+
+{{/*
+Credential-like keys set to a non-empty value in a plain env map, as a
+comma-separated string. Shared by backend.env and scanWorker.env.
+Call: include "artifact-keeper.envCredentials" (dict "env" <map>)
+*/}}
+{{- define "artifact-keeper.envCredentials" -}}
+{{- $env := .env -}}
 {{- $found := list -}}
 {{- range $key := list
     "ADMIN_PASSWORD" "INITIAL_ADMIN_PASSWORD" "JWT_SECRET"
@@ -942,6 +961,41 @@ Web resources. Preset block in fleet mode, otherwise the per-component value.
 {{- else -}}
 {{- toYaml .Values.web.resources -}}
 {{- end -}}
+{{- end -}}
+
+{{/*
+The cosign verify-image-signature init container. Every pod that runs a
+backend image renders it when cosign.enabled is true, so a pod never starts
+an image that fails verification.
+Call: include "artifact-keeper.cosignVerifyInitContainer" (dict "image" <reference the pod runs> "ctx" $)
+*/}}
+{{- define "artifact-keeper.cosignVerifyInitContainer" -}}
+{{- $ := .ctx -}}
+- name: verify-image-signature
+  image: {{ include "artifact-keeper.image" (dict "image" $.Values.cosign.image "context" $) | quote }}
+  command: ["cosign", "verify",
+    "--certificate-oidc-issuer={{ $.Values.cosign.certificateOidcIssuer }}",
+    "--certificate-identity-regexp={{ $.Values.cosign.certificateIdentityRegexp }}",
+    {{ .image | quote }}]
+  {{- /* cosign reaches Rekor/Fulcio and the registry, so behind a
+         proxy-only egress it needs the backend's proxy settings. */}}
+  {{- with (include "artifact-keeper.proxyEnv" (dict "proxy" $.Values.backend.proxy "ctx" $)) }}
+  env:
+    {{- . | trim | nindent 4 }}
+  {{- end }}
+  {{- with $.Values.backend.initContainerSecurityContext }}
+  securityContext:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+      ephemeral-storage: 64Mi
+    limits:
+      cpu: 100m
+      memory: 64Mi
+      ephemeral-storage: 128Mi
 {{- end -}}
 
 {{/*
@@ -1406,15 +1460,12 @@ from when this lived inline.
                    NO_PROXY (and lowercase) whenever it emits them, so a copy
                    left in backend.env does not define the variable twice. */}}
             {{- $proxyEnv := splitList " " (include "artifact-keeper.proxyEnvNames" (dict "proxy" .Values.backend.proxy "ctx" $)) }}
-            {{- /* The scan flags, and on the worker every scanWorker.env key,
-                   are set by the Deployment after this helper, so a copy in
-                   backend.env would define the variable twice. */}}
+            {{- /* The scan flags are set by the Deployment after this helper,
+                   so a copy in backend.env would define the variable twice.
+                   The worker filters the whole list again for its own keys. */}}
             {{- $deploymentEnv := list }}
-            {{- if .Values.scanWorker.enabled }}
+            {{- if eq (include "artifact-keeper.scanWorker.enabled" .) "true" }}
             {{- $deploymentEnv = list "SCAN_QUEUE_ENABLED" "SCAN_WORKER_ENABLED" }}
-            {{- if hasSuffix "scan-worker-deployment.yaml" .Template.Name }}
-            {{- $deploymentEnv = concat $deploymentEnv (list "SCAN_WORKER_CONCURRENCY") (keys .Values.scanWorker.env) }}
-            {{- end }}
             {{- end }}
             {{- range $key, $value := .Values.backend.env }}
             {{- if not (or (has $key $secretEnv) (has $key $proxyEnv) (has $key $deploymentEnv)) }}

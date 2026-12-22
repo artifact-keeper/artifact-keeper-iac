@@ -19,10 +19,17 @@ OPTIONAL = {
     "trivy.db.preseed.enabled": True,
     "imageBuilder.enabled": True,
 }
+# The scan worker runs the backend image on its own pods, and is not
+# supported in fleet mode
+SCAN_WORKER = {
+    "scanWorker.enabled": True,
+    "backend.env.STORAGE_BACKEND": "s3",
+    "backend.sharedConfig.accessModes": ["ReadWriteMany"],
+}
 VARIANTS = {
     "default": {},
-    "optional": OPTIONAL,
-    "opensearch-cluster": {**OPTIONAL, "opensearch.replicaCount": 3},
+    "optional": {**OPTIONAL, **SCAN_WORKER},
+    "opensearch-cluster": {**OPTIONAL, **SCAN_WORKER, "opensearch.replicaCount": 3},
     "fleet": {
         **OPTIONAL,
         "fleet.enabled": True,
@@ -102,9 +109,13 @@ class ImageRegistryTest(unittest.TestCase):
                 (container["name"], container) for _, container in containers(doc)
             )
             if "verify-image-signature" in pod_containers:
+                main = next(
+                    container for path, container in containers(doc)
+                    if path[-2] == "containers"
+                )
                 self.assertEqual(
                     pod_containers["verify-image-signature"]["command"][-1],
-                    pod_containers["backend"]["image"],
+                    main["image"],
                 )
 
     def test_default_preserves_repositories_and_covers_every_image_map(self):
@@ -226,18 +237,20 @@ class ImageRegistryTest(unittest.TestCase):
             with self.subTest(registry=registry, repository=repository, tag=tag):
                 documents = render({
                     **OPTIONAL,
+                    **SCAN_WORKER,
                     "global.imageRegistry": registry,
                     "backend.image.repository": repository,
                     "backend.image.tag": tag,
                     "backend.image.scannerTag": tag,
                 })
-                backend = next(
-                    container
-                    for doc in documents
-                    for _, container in containers(doc)
-                    if container["name"] == "backend"
-                )
-                self.assertEqual(backend["image"], expected)
+                for name in ("backend", "scan-worker"):
+                    main = next(
+                        container
+                        for doc in documents
+                        for _, container in containers(doc)
+                        if container["name"] == name
+                    )
+                    self.assertEqual(main["image"], expected, name)
                 self.assert_cosign_target(documents)
 
     def test_app_version_fallback_and_explicit_tags(self):

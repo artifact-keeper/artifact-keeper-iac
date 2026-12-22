@@ -16,9 +16,10 @@ metadata:
     {{- include "artifact-keeper.labels" . | nindent 4 }}
     app.kubernetes.io/component: scanner-adapter
 spec:
-  # Stateless adapter: a single replica is sufficient. The adapter holds no
-  # persistent state (no Redis, no PVC) — it pulls the target image from the
-  # AK registry per request and returns the Trivy result to the backend.
+  # A single replica is sufficient. The adapter has no persistent state (no
+  # Redis, no PVC) but keeps its scan jobs in memory: it pulls the target image
+  # from the AK registry per request and returns the Trivy result to the
+  # backend. Before scaling it, see sessionAffinity on the Service.
   replicas: 1
   strategy:
     type: RollingUpdate

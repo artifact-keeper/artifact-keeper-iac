@@ -129,6 +129,41 @@ class ExternalDatabaseTlsTests(unittest.TestCase):
         self.assertEqual(settings["PGSSLROOTCERT"]["value"], CA_PATH)
         self.assert_ca_mount(bootstrap, "ca.crt")
 
+    def test_bundled_postgres_rejects_external_tls_in_fleet_mode(self):
+        values = external({"sslMode": "verify-full", "caSecret": "db-ca"})
+        values["postgres"]["enabled"] = True
+        values["fleet"] = {
+            "enabled": True, "instanceId": "tls-smoke",
+            "storage": {"existingSecret": "fleet-storage"},
+            "externalDatabaseBootstrap": {
+                "host": "db.example.test", "existingSecret": "external-db",
+                "adminSecret": "bootstrap-db-admin",
+            },
+        }
+        result = run_helm(values)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("postgres.enabled=false", result.stderr)
+
+    def test_bundled_postgres_rejects_external_tls_without_backend(self):
+        result = run_helm({"backend": {"enabled": False},
+                           "externalDatabase": {"tls": {"sslMode": "require"}}})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("postgres.enabled=false", result.stderr)
+
+    def test_jdbc_only_verification_still_requires_a_ca(self):
+        values = external({"sslMode": "verify-full"})
+        values["backend"] = {"enabled": False}
+        result = run_helm(values)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("caSecret is required", result.stderr)
+
+    def test_ca_requires_a_verifying_mode(self):
+        for mode in ("", "disable", "prefer", "require"):
+            with self.subTest(mode=mode):
+                result = run_helm(external({"sslMode": mode, "caSecret": "db-ca"}))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("caSecret requires", result.stderr)
+
     def test_require_uses_tls_without_mounting_an_unspecified_ca(self):
         documents = self.render(external({"sslMode": "require"}))
         backend = pod(documents, "-backend")
@@ -143,6 +178,7 @@ class ExternalDatabaseTlsTests(unittest.TestCase):
     def test_verification_requires_a_ca_and_rejects_misspelled_modes(self):
         for mode, error in (("verify-full", "caSecret is required"),
                             ("verify-ca", "caSecret is required"),
+                            ("allow", "must be one of"),
                             ("verify_ful", "must be one of")):
             with self.subTest(mode=mode):
                 result = run_helm(external({"sslMode": mode}))

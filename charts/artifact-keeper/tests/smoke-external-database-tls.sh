@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Exercise the chart's external database SSL mode using a disposable Postgres.
+# Test libpq with the rendered PGSSLMODE and a local CA fixture.
+# The render tests check the projected CA path and JDBC options.
 set -euo pipefail
 
 chart=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

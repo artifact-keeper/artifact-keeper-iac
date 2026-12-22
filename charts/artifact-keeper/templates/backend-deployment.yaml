@@ -355,6 +355,23 @@ spec:
             {{- end }}
             {{- if .Values.backend.metricsListener.enabled }}
             {{- /*
+            The metrics listener needs its own port. Check the Service ports and
+            the ports the backend binds: GRPC_PORT (default 9090) and the port in
+            BIND_ADDRESS (default 0.0.0.0:8080), which the chart leaves to backend.env.
+            */}}
+            {{- $metricsPort := toString .Values.backend.metricsListener.port }}
+            {{- $bindAddress := toString (dig "BIND_ADDRESS" "0.0.0.0:8080" .Values.backend.env) }}
+            {{- $ports := list
+              (list "backend.service.grpcPort" (toString .Values.backend.service.grpcPort))
+              (list "backend.service.httpPort" (toString .Values.backend.service.httpPort))
+              (list "backend.env.GRPC_PORT" (toString (dig "GRPC_PORT" "9090" .Values.backend.env)))
+              (list (printf "the port in backend.env.BIND_ADDRESS %q" $bindAddress) (last (splitList ":" $bindAddress))) }}
+            {{- range $ports }}
+            {{- if eq $metricsPort (index . 1) }}
+            {{- fail (printf "backend.metricsListener.port (%s) conflicts with %s (%s): the metrics listener needs its own port" $metricsPort (index . 0) (index . 1)) }}
+            {{- end }}
+            {{- end }}
+            {{- /*
             METRICS_PORT is rendered once. A backend.env entry with the same
             key used to render a second copy, which Kubernetes accepts on
             create but a later strategic-merge patch then drops both (#381).

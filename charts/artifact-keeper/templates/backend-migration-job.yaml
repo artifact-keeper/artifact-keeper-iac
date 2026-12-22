@@ -1,0 +1,138 @@
+{{- /*
+Schema migrations as a pre-upgrade hook (backend.migrationJob). The Job runs
+`artifact-keeper db-migrate` with the new backend image before the Deployment
+changes, and the Deployment then starts with SKIP_MIGRATIONS=true, so a long
+migration is bounded by activeDeadlineSeconds instead of the startup probe.
+
+pre-upgrade only: on a first `helm install` the database Secret and the bundled
+PostgreSQL do not exist yet when pre-install hooks run, so the backend
+migrates the empty database itself. Argo CD runs this hook as PreSync on every
+sync, the first one included, and renders with .Release.IsUpgrade false, so
+there enable it only after the first successful sync, and the Deployment keeps
+migrating at startup (a no-op once the Job is done).
+
+The old Deployment keeps serving during the Job, on the schema the Job
+migrates, whatever backend.strategy says. Upgrades that must not roll need
+the backend scaled to zero first.
+
+The pod carries the backend selector labels, like the dtrack-init Job carries
+the dtrack ones, so the backend and PostgreSQL NetworkPolicies admit it. It
+declares no ports, so the backend Service never routes to it, but the backend
+PodDisruptionBudget counts it while it runs.
+
+.Values.backend.migrationJob is read through `default dict` and `dig`, since
+`helm upgrade --reuse-values` from an older chart has no such block.
+*/}}
+{{- $mj := .Values.backend.migrationJob | default dict }}
+{{- if and .Values.backend.enabled (dig "enabled" false $mj) }}
+{{- $image := include "artifact-keeper.image" (dict "image" .Values.backend.image "defaultTag" .Chart.AppVersion "context" .) }}
+{{- $ref := $image | splitList "@" | first | splitList "/" | last }}
+{{- $tag := ternary ($ref | splitList ":" | last) "" (contains ":" $ref) }}
+{{- if and (regexMatch `^v?[0-9]+\.[0-9]+(\.[0-9]+)?(-[0-9A-Za-z.-]+)?$` $tag) (semverCompare "<1.13.0-0" $tag) }}
+{{- fail (printf "backend.migrationJob.enabled needs backend 1.13.0 or later for the db-migrate subcommand (artifact-keeper#6298), the backend image %s is older. An older image runs the server in the hook Job instead, and the upgrade waits on it" $image) }}
+{{- end }}
+{{- $volumeNames := list }}
+{{- range .Values.backend.extraVolumes }}
+{{- $volumeNames = append $volumeNames .name }}
+{{- end }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "artifact-keeper.fullname" . }}-backend-migrate
+  labels:
+    {{- include "artifact-keeper.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+  annotations:
+    "helm.sh/hook": pre-upgrade
+    "helm.sh/hook-weight": "0"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: {{ dig "backoffLimit" 1 $mj }}
+  activeDeadlineSeconds: {{ dig "activeDeadlineSeconds" 3600 $mj }}
+  template:
+    metadata:
+      labels:
+        {{- include "artifact-keeper.backend.selectorLabels" . | nindent 8 }}
+        {{- range $key, $value := .Values.backend.podLabels }}
+        {{ $key }}: {{ $value | quote }}
+        {{- end }}
+      {{- with .Values.backend.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      restartPolicy: Never
+      {{- with (.Values.backend.tolerations | default .Values.global.tolerations) }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (.Values.backend.affinity | default .Values.global.affinity) }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (.Values.backend.nodeSelector | default .Values.global.nodeSelector) }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "artifact-keeper.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.backend.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.cosign.enabled }}
+      initContainers:
+        {{- include "artifact-keeper.cosignVerifyInitContainer" (dict "image" $image "ctx" $) | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          command: ["artifact-keeper", "db-migrate"]
+          {{- with .Values.backend.containerSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.backend.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          env:
+            {{- include "artifact-keeper.backend.databaseUrlEnv" . | nindent 12 }}
+            {{- if hasKey .Values.backend.env "MIGRATIONS_IGNORE_MISSING" }}
+            - name: MIGRATIONS_IGNORE_MISSING
+              value: {{ .Values.backend.env.MIGRATIONS_IGNORE_MISSING | quote }}
+            {{- end }}
+            {{- range .Values.backend.environmentSecrets }}
+            {{- if eq .name "MIGRATIONS_IGNORE_MISSING" }}
+            - name: {{ .name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secretKeyRef.name }}
+                  key: {{ .secretKeyRef.key }}
+                  {{- if hasKey .secretKeyRef "optional" }}
+                  optional: {{ .secretKeyRef.optional }}
+                  {{- end }}
+            {{- end }}
+            {{- end }}
+          resources:
+            {{- toYaml (dig "resources" (dict "requests" (dict "cpu" "50m" "memory" "64Mi" "ephemeral-storage" "32Mi") "limits" (dict "cpu" "500m" "memory" "256Mi" "ephemeral-storage" "64Mi")) $mj) | nindent 12 }}
+          {{- /* Only mounts of backend.extraVolumes: a CA or client certificate
+                 that DATABASE_URL names (sslrootcert, sslcert). Mounts of the
+                 Deployment's own volumes (tmp, storage, ...) are left out,
+                 since the Job does not define those. */}}
+          {{- $mounts := list }}
+          {{- range .Values.backend.extraVolumeMounts }}
+          {{- if has .name $volumeNames }}
+          {{- $mounts = append $mounts . }}
+          {{- end }}
+          {{- end }}
+          {{- with $mounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.backend.extraVolumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

@@ -65,31 +65,7 @@ spec:
       {{- end }}
       initContainers:
         {{- if .Values.cosign.enabled }}
-        - name: verify-image-signature
-          image: {{ include "artifact-keeper.image" (dict "image" .Values.cosign.image "context" .) | quote }}
-          command: ["cosign", "verify",
-            "--certificate-oidc-issuer={{ .Values.cosign.certificateOidcIssuer }}",
-            "--certificate-identity-regexp={{ .Values.cosign.certificateIdentityRegexp }}",
-            {{ include "artifact-keeper.image" (dict "image" .Values.backend.image "defaultTag" .Chart.AppVersion "context" .) | quote }}]
-          {{- /* cosign reaches Rekor/Fulcio and the registry, so behind a
-                 proxy-only egress it needs the backend's proxy settings. */}}
-          {{- with (include "artifact-keeper.proxyEnv" (dict "proxy" .Values.backend.proxy "ctx" $)) }}
-          env:
-            {{- . | trim | nindent 12 }}
-          {{- end }}
-          {{- with .Values.backend.initContainerSecurityContext }}
-          securityContext:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
-          resources:
-            requests:
-              cpu: 10m
-              memory: 32Mi
-              ephemeral-storage: 64Mi
-            limits:
-              cpu: 100m
-              memory: 64Mi
-              ephemeral-storage: 128Mi
+        {{- include "artifact-keeper.cosignVerifyInitContainer" (dict "image" (include "artifact-keeper.image" (dict "image" .Values.backend.image "defaultTag" .Chart.AppVersion "context" .)) "ctx" $) | nindent 8 }}
         {{- end }}
         {{- if .Values.postgres.enabled }}
         - name: wait-for-postgres
@@ -227,24 +203,19 @@ spec:
                    NO_PROXY (and lowercase) whenever it emits them, so a copy
                    left in backend.env does not define the variable twice. */}}
             {{- $proxyEnv := splitList " " (include "artifact-keeper.proxyEnvNames" (dict "proxy" .Values.backend.proxy "ctx" $)) }}
+            {{- /* On upgrades the migration Job owns SKIP_MIGRATIONS too. */}}
+            {{- $skipMigrations := and (dig "enabled" false (.Values.backend.migrationJob | default dict)) .Release.IsUpgrade }}
             {{- range $key, $value := .Values.backend.env }}
-            {{- if not (or (has $key $secretEnv) (has $key $proxyEnv)) }}
+            {{- if not (or (has $key $secretEnv) (has $key $proxyEnv) (and $skipMigrations (eq $key "SKIP_MIGRATIONS"))) }}
             - name: {{ $key }}
               value: {{ $value | quote }}
             {{- end }}
             {{- end }}
-            - name: DATABASE_URL
-              {{- if and (not .Values.postgres.enabled) .Values.externalDatabase.existingSecret }}
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.externalDatabase.existingSecret }}
-                  key: {{ .Values.externalDatabase.existingSecretKey }}
-              {{- else }}
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "artifact-keeper.secretName" . }}
-                  key: DATABASE_URL
-              {{- end }}
+            {{- include "artifact-keeper.backend.databaseUrlEnv" . | nindent 12 }}
+            {{- if $skipMigrations }}
+            - name: SKIP_MIGRATIONS
+              value: "true"
+            {{- end }}
             - name: JWT_SECRET
               valueFrom:
                 secretKeyRef:

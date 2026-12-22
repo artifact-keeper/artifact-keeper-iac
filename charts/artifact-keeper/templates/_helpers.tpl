@@ -234,13 +234,22 @@ directory, so a Secret update does not leave a subPath mount pinned.
 /etc/artifact-keeper/postgres-tls/ca.crt
 {{- end -}}
 
-{{- define "artifact-keeper.externalDatabaseTlsEnv" -}}
-{{- if not .Values.postgres.enabled -}}
+{{- define "artifact-keeper.validateExternalDatabaseTls" -}}
 {{- $tls := .Values.externalDatabase.tls | default dict -}}
 {{- $mode := $tls.sslMode | default "" -}}
-{{- if and (has $mode (list "verify-ca" "verify-full")) (not $tls.caSecret) -}}
+{{- $verify := has $mode (list "verify-ca" "verify-full") -}}
+{{- if and .Values.postgres.enabled (or $mode $tls.caSecret) -}}
+{{- fail "externalDatabase.tls requires postgres.enabled=false" -}}
+{{- else if and $verify (not $tls.caSecret) -}}
 {{- fail "externalDatabase.tls.caSecret is required with verify-ca or verify-full" -}}
+{{- else if and $tls.caSecret (not $verify) -}}
+{{- fail "externalDatabase.tls.caSecret requires sslMode verify-ca or verify-full" -}}
 {{- end -}}
+{{- end -}}
+
+{{- define "artifact-keeper.externalDatabaseTlsEnv" -}}
+{{- $tls := .Values.externalDatabase.tls | default dict -}}
+{{- $mode := $tls.sslMode | default "" -}}
 {{- if $mode }}
 - name: PGSSLMODE
   value: {{ $mode | quote }}
@@ -248,7 +257,6 @@ directory, so a Secret update does not leave a subPath mount pinned.
 {{- if $tls.caSecret }}
 - name: PGSSLROOTCERT
   value: {{ include "artifact-keeper.externalDatabaseCaPath" . | quote }}
-{{- end -}}
 {{- end -}}
 {{- end -}}
 

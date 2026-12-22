@@ -1020,10 +1020,10 @@ externalDatabase:
 
   # -- TLS settings shared by the backend, Dependency-Track, and fleet database bootstrap.
   tls:
-    # -- PostgreSQL SSL mode. Leave empty to use the client's existing defaults.
+    # -- PostgreSQL SSL mode. Prefer verify-full for server identity checks. Leave empty for client defaults.
     sslMode: ""
     # -- Existing Secret in the release namespace containing the PostgreSQL CA.
-    # Required by this chart for verify-ca and verify-full.
+    # Required and only valid with verify-ca or verify-full.
     caSecret: ""
     # -- Key in caSecret containing the PEM CA bundle.
     caSecretKey: "ca.crt"

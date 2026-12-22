@@ -156,9 +156,9 @@ kubectl delete pvc -l app.kubernetes.io/instance=ak -n artifact-keeper
 | externalDatabase.existingPasswordKey | string | `""` | Key in existingSecret holding the database password Dependency-Track uses (ALPINE_DATABASE_PASSWORD). With postgres.enabled=false and existingSecret set, Dependency-Track reads its password from existingSecret when this is set, or when the chart creates its own Secret (neither externalSecrets.enabled nor secrets.existingSecret); the key then defaults to POSTGRES_PASSWORD. Otherwise it keeps reading POSTGRES_PASSWORD from the app Secret, which External Secrets or secrets.existingSecret supply. |
 | externalDatabase.existingPortKey | string | `""` | Key in existingSecret holding the database port for Dependency-Track's JDBC URL, read under the same conditions as existingHostKey. Defaults to POSTGRES_PORT when empty. |
 | externalDatabase.tls | object | `{"caSecret":"","caSecretKey":"ca.crt","sslMode":""}` | TLS settings shared by the backend, Dependency-Track, and fleet database bootstrap. |
-| externalDatabase.tls.caSecret | string | `""` | Existing Secret in the release namespace containing the PostgreSQL CA. Required by this chart for verify-ca and verify-full. |
+| externalDatabase.tls.caSecret | string | `""` | Existing Secret in the release namespace containing the PostgreSQL CA. Required and only valid with verify-ca or verify-full. |
 | externalDatabase.tls.caSecretKey | string | `"ca.crt"` | Key in caSecret containing the PEM CA bundle. |
-| externalDatabase.tls.sslMode | string | `""` | PostgreSQL SSL mode. Leave empty to use the client's existing defaults. |
+| externalDatabase.tls.sslMode | string | `""` | PostgreSQL SSL mode. Prefer verify-full for server identity checks. Leave empty for client defaults. |
 | externalSecrets | object | `{"apiVersion":"external-secrets.io/v1","enabled":false,"refreshInterval":"1h","secrets":{"dbCredentials":"artifact-keeper/${ENVIRONMENT}/db-credentials","dtAdminPassword":"artifact-keeper/${ENVIRONMENT}/dt-admin-password","jwtSecret":"artifact-keeper/${ENVIRONMENT}/jwt-secret","migrationEncryptionKey":"","opensearchAuth":"artifact-keeper/${ENVIRONMENT}/opensearch-auth","s3Keys":"artifact-keeper/${ENVIRONMENT}/s3-keys","smtpPassword":"artifact-keeper/${ENVIRONMENT}/smtp-password","ssoEncryptionKey":"","webhookSecretKey":""},"storeKind":"ClusterSecretStore","storeName":"aws-secrets-manager"}` | External Secrets Operator When enabled, ExternalSecret CRDs replace the static Secret template. Requires External Secrets Operator installed on the cluster and a SecretStore or ClusterSecretStore configured for your provider. |
 | externalSecrets.apiVersion | string | `"external-secrets.io/v1"` | API version for the rendered ExternalSecret. The default, `external-secrets.io/v1`, needs an External Secrets Operator release that serves the v1 API; set `external-secrets.io/v1beta1` for older operators that serve only v1beta1. Must have the form external-secrets.io/<version>. |
 | extraManifests | list | `[]` | Extra raw Kubernetes manifests to render alongside the chart. Each entry is a YAML string (templated) emitted as its own document. Useful for objects the chart does not natively model (ExternalSecret, SealedSecret, custom CRs, etc.) without forking the chart. extraManifests:   - |     apiVersion: v1     kind: Secret     metadata:       name: otel-collector-auth     type: Opaque     stringData:       otlp-headers: "authorization=Bearer xxxxx" |
@@ -655,6 +655,18 @@ The backend and fleet database bootstrap use PostgreSQL's `PGSSLMODE` and
 `PGSSLROOTCERT` settings. Dependency-Track uses the equivalent JDBC settings.
 Use a database DNS name that matches the server certificate. The fleet bootstrap
 host also needs to match its certificate when fleet mode is in use.
+
+Set `postgres.enabled=false` before configuring external TLS. Use `verify-full`
+to check both the certificate chain and the hostname. With `verify-ca`, SQLx
+skips the hostname check and trusts its bundled public roots in addition to
+the supplied CA. The chart rejects a CA with any other mode, including
+`require`, which encrypts the connection without authenticating the server in
+SQLx. The chart also rejects `allow` because SQLx 0.9 treats it as `disable`.
+
+SQLx caches its TLS connector. Restart the backend after changing the CA
+Secret. During rotation, deploy a bundle containing both CAs and restart
+before switching the server certificate. Remove the old CA and restart
+again once all servers use the new chain.
 
 When providing `DATABASE_URL` through an existing Secret, omit any `sslmode`
 and `sslrootcert` URL parameters to use the chart settings. SQLx gives explicit

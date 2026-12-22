@@ -15,7 +15,7 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "sslMode": {"enum": ["", "disable", "allow", "prefer", "require", "verify-ca", "verify-full"]},
+            "sslMode": {"enum": ["", "disable", "prefer", "require", "verify-ca", "verify-full"]},
             "caSecret": {"type": "string"},
             "caSecretKey": {"type": "string", "pattern": "^[A-Za-z0-9._-]+$"}
           }

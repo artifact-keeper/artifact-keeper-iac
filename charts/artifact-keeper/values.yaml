@@ -202,7 +202,7 @@ backend:
     # tagged chart release to drive the image tag. ArgoCD Image Updater pins
     # tags to a digest automatically. For a floating tag such as "dev", set
     # pullPolicy: Always so restarts pick up new builds.
-    tag: "1.13.0"
+    tag: "1.13.3"
     pullPolicy: Always
   # -- Pod-level securityContext. Defaults are image-native: the backend
   # image bakes the Grype vulnerability DB at /home/artifact/.cache/grype
@@ -825,12 +825,12 @@ web:
     # empty ("") to fall back to the chart's appVersion (see backend.image.tag).
     # Note the appVersion tracks the backend generation, so an empty web tag can
     # resolve to a version the web image has not published; pin it here instead.
-    # Concretely: appVersion is currently 1.13.0 while the web frontend's latest
-    # release is 1.12.1, so an empty tag here would resolve to a web image that
+    # Concretely: appVersion is currently 1.13.3 while the web frontend's latest
+    # release is 1.12.2, so an empty tag here would resolve to a web image that
     # does not exist -- keep this pinned rather than empty.
     # Because the two components version independently, expect the appVersion
     # fallback to be unusable for web most of the time -- keep this pinned.
-    tag: "1.12.1"
+    tag: "1.12.2"
     pullPolicy: Always
   podSecurityContext:
     runAsNonRoot: true
@@ -1237,7 +1237,7 @@ trivy:
     # (same release, patched Go dependencies), pinned by digest. Move it
     # together with scannerAdapter.image.tag: with SCANNER_TRIVY_SERVER set,
     # the adapter refuses a server whose trivy release differs from its bundled
-    # client (0.76.0 for adapter 1.7.3, the pair backend 1.13.0 ships), its
+    # client (0.76.0 for adapter 1.7.6, the pair backend 1.13.3 ships), its
     # /probe/ready stays 503 and scans fail closed with "client/server mode
     # needs matching releases".
     tag: "0.76.0-r6@sha256:7fedaaffb5d8702d312f3361707b2528004c33ae6dc57fc5c96d06492ac32bd8"
@@ -1353,11 +1353,11 @@ scannerAdapter:
     # build they first cached. Repoint this alongside backend.image.tag. The
     # deployment renders the tag as `tag | default .Chart.AppVersion`, so
     # leaving this empty ("") would fall back to appVersion and pull a
-    # non-existent tag -- keep it pinned. Backend 1.13.0 ships adapter 1.7.3,
-    # whose bundled trivy is 0.76.0 (image 0.76.0-r6, containerd 2.4.2, Go 1.27.4); when the adapter is pointed at the chart's
+    # non-existent tag -- keep it pinned. Backend 1.13.3 ships adapter 1.7.6,
+    # whose bundled trivy is 0.76.0; when the adapter is pointed at the chart's
     # trivy server (SCANNER_TRIVY_SERVER), trivy.image.tag must be the same
     # trivy release or the adapter refuses to scan.
-    tag: "1.7.3"
+    tag: "1.7.6"
     pullPolicy: IfNotPresent
   # -- Extra environment for the adapter. SCANNER_TRIVY_INSECURE defaults to
   # "true" because the adapter reaches the AK registry over the plain-HTTP

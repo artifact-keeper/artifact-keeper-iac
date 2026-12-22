@@ -926,7 +926,7 @@ postgres:
   podAnnotations: {}
   image:
     repository: postgres
-    tag: "16-alpine"
+    tag: "18-alpine"
   podSecurityContext:
     runAsNonRoot: true
     runAsUser: 999

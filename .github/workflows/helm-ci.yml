@@ -324,7 +324,7 @@ jobs:
           # never pushed). Anonymous Docker Hub probing from CI runners
           # hits the 100-pulls-per-6h-per-IP unauthenticated rate limit
           # almost immediately and produces false negatives -- it claims
-          # `postgres:16-alpine` doesn't exist when it's actually the most
+          # `postgres:18-alpine` doesn't exist when it's actually the most
           # popular image on Docker Hub. We treat docker.io the same way
           # we treat gcr.io / registry.k8s.io / quay.io: trust the public
           # registry, log the reference for visibility, and let the
@@ -366,7 +366,7 @@ jobs:
                 ;;
               *)
                 # No slash, no host. Implicit Docker Hub library namespace
-                # (e.g. "postgres:16-alpine"). Not probed, see above.
+                # (e.g. "postgres:18-alpine"). Not probed, see above.
                 echo "  - ${ref}  (implicit docker.io/library, not probed)"
                 ;;
             esac

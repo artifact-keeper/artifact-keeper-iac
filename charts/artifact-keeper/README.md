@@ -1,6 +1,6 @@
 # artifact-keeper
 
-![Version: 1.9.55](https://img.shields.io/badge/Version-1.9.55-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.13.0](https://img.shields.io/badge/AppVersion-1.13.0-informational?style=flat-square)
+![Version: 1.9.60](https://img.shields.io/badge/Version-1.9.60-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.13.0](https://img.shields.io/badge/AppVersion-1.13.0-informational?style=flat-square)
 
 ## TL;DR
 
@@ -1037,7 +1037,7 @@ All deployments include restrictive security contexts: non-root users, read-only
 
 Set `serviceMonitor.enabled: true` to create a Prometheus ServiceMonitor that scrapes the backend's `/metrics` endpoint. The scrape interval defaults to 30 seconds and can be adjusted via `serviceMonitor.interval`.
 
-The [monitoring/](../../monitoring/) directory contains a pre-built Grafana dashboard (12 panels across 4 rows) and 7 PrometheusRule alert definitions covering error rates, latency, pod health, storage usage, and database connectivity.
+The [monitoring/](../../monitoring/) directory contains a pre-built Grafana dashboard (25 panels across 5 rows) and 7 PrometheusRule alert definitions covering error rates, latency, pod health, storage usage, and database connectivity.
 
 ### OpenTelemetry
 

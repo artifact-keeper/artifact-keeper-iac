@@ -582,7 +582,7 @@
       "id": 104,
       "title": "Scanner Queue",
       "type": "row",
-      "description": "The durable scan queue. Empty unless the backend runs with SCAN_QUEUE_ENABLED=true (scanWorker.enabled in the chart).",
+      "description": "The durable scan queue. The queue and worker panels stay empty unless the backend runs with SCAN_QUEUE_ENABLED=true in backend.env. Scans In Flight by Scanner and Scanner Health Check Failures have data with the queue off too.",
       "collapsed": false,
       "gridPos": { "h": 1, "w": 24, "x": 0, "y": 36 },
       "panels": []
@@ -591,7 +591,7 @@
       "id": 13,
       "title": "Queue Depth by State",
       "type": "timeseries",
-      "description": "Jobs in the queue. Every instance with the queue on reports the same table, so it takes max() across pods per kind and priority band, never sum(). A rising pending line with a flat running line means the workers cannot keep up; both flat and non-zero means throughput matches arrival.",
+      "description": "Jobs in the queue. Every pod of one installation reports the same table, so it takes max() across its pods per namespace, kind and priority band, never sum(), then adds up the installations. A rising pending line with a flat running line means the workers cannot keep up; both flat and non-zero means throughput matches arrival.",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 8, "x": 0, "y": 37 },
       "fieldConfig": {
@@ -605,7 +605,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-          "expr": "sum by (state) (max by (kind, priority_band, state) (ak_scan_queue_depth{namespace=~\"$namespace\"}))",
+          "expr": "sum by (state) (max by (namespace, kind, priority_band, state) (ak_scan_queue_depth{namespace=~\"$namespace\"}))",
           "legendFormat": "{{state}}",
           "refId": "A"
         }
@@ -619,7 +619,7 @@
       "id": 14,
       "title": "Queue Wait (p50 / p95 / p99)",
       "type": "timeseries",
-      "description": "How long a job actually waited before a worker picked it up. A distribution, unlike Backlog Age which is a max: one poison job stuck behind its backoff pins the max high while p50 stays healthy.",
+      "description": "How long a job actually waited before a worker picked it up. A distribution, unlike Backlog Age which is a max: one poison job stuck behind its backoff pins the max high while p50 stays healthy. The highest finite bucket is 1800 s, so the lines cannot go above 30 minutes and flatten there in a large backlog: read Backlog Age for longer waits.",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 8, "x": 8, "y": 37 },
       "fieldConfig": {
@@ -687,7 +687,7 @@
       "id": 16,
       "title": "Worker Slot Saturation",
       "type": "timeseries",
-      "description": "Extraction slots busy vs total across all worker replicas (MAX_CONCURRENT_SCAN_EXTRACTIONS x replicas). In flight sitting at capacity while the queue grows is the signal to scale the scan-worker out.",
+      "description": "Job slots busy vs total, summed over every worker. A worker's slots are SCAN_WORKER_CONCURRENCY when set, otherwise 4 capped at MAX_CONCURRENT_SCAN_EXTRACTIONS, so raising the extraction limit above 4 adds no slots. In flight sitting at capacity while the queue grows is the signal to scale the scan-worker out.",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 8, "w": 8, "x": 0, "y": 45 },
       "fieldConfig": {
@@ -777,7 +777,7 @@
       "id": 19,
       "title": "Live Consumers",
       "type": "stat",
-      "description": "Distinct workers holding an unexpired claim, cluster-wide. Every replica publishes the same number, so this uses max() and NOT sum(). Zero while the queue is non-empty means nothing is consuming: check the scan-worker Deployment.",
+      "description": "Distinct workers holding an unexpired claim, one value per installation (namespace). Every pod of an installation publishes the same number, so this uses max() and NOT sum(). Zero on an idle queue is normal, since a worker only counts while it runs a job. Zero while Pending Jobs is non-zero means nothing is consuming: check the scan-worker Deployment.",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 6, "w": 6, "x": 0, "y": 53 },
       "fieldConfig": {
@@ -787,7 +787,7 @@
           "thresholds": {
             "mode": "absolute",
             "steps": [
-            { "color": "red", "value": null },
+            { "color": "text", "value": null },
             { "color": "green", "value": 1 }
             ]
           }
@@ -797,8 +797,8 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-          "expr": "max(ak_scan_queue_consumers{namespace=~\"$namespace\"})",
-          "legendFormat": "consumers",
+          "expr": "max by (namespace) (ak_scan_queue_consumers{namespace=~\"$namespace\"})",
+          "legendFormat": "{{namespace}}",
           "refId": "A"
         }
       ],
@@ -833,7 +833,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-          "expr": "sum(max by (kind, priority_band) (ak_scan_queue_depth{namespace=~\"$namespace\", state=\"pending\"}))",
+          "expr": "sum(max by (namespace, kind, priority_band) (ak_scan_queue_depth{namespace=~\"$namespace\", state=\"pending\"}))",
           "legendFormat": "pending",
           "refId": "A"
         }
@@ -869,7 +869,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-          "expr": "sum(max by (kind, priority_band) (ak_scan_queue_depth{namespace=~\"$namespace\", state=\"failed\"}))",
+          "expr": "sum(max by (namespace, kind, priority_band) (ak_scan_queue_depth{namespace=~\"$namespace\", state=\"failed\"}))",
           "legendFormat": "failed",
           "refId": "A"
         }
@@ -884,7 +884,7 @@
       "id": 22,
       "title": "Slot Utilisation",
       "type": "stat",
-      "description": "In-flight slots as a percentage of capacity. clamp_min guards the divide-by-zero before any worker has reported.",
+      "description": "In-flight slots as a percentage of capacity. Before any worker has reported, the capacity sum is empty and the panel shows no data.",
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
       "gridPos": { "h": 6, "w": 6, "x": 18, "y": 53 },
       "fieldConfig": {
@@ -934,7 +934,7 @@
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-          "expr": "sum by (priority_band) (max by (kind, priority_band) (ak_scan_queue_depth{namespace=~\"$namespace\", state=\"pending\"}))",
+          "expr": "sum by (priority_band) (max by (namespace, kind, priority_band) (ak_scan_queue_depth{namespace=~\"$namespace\", state=\"pending\"}))",
           "legendFormat": "{{priority_band}}",
           "refId": "A"
         }

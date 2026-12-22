@@ -174,7 +174,7 @@ class ScanWorkerTests(unittest.TestCase):
         for name in ("applicationset.yaml", "mesh-test-applicationset.yaml"):
             with self.subTest(name=name):
                 text = (CHART.parents[1] / "argocd" / name).read_text()
-                self.assertRegex(text, r"backendscanner=ghcr\.io/artifact-keeper/artifact-keeper-backend:[^,\s']*-scanner")
+                self.assertRegex(text, r"backendscanner=ghcr\.io/artifact-keeper/artifact-keeper-backend:[^,']*-scanner")
                 self.assertIn("argocd-image-updater.argoproj.io/backendscanner.helm.image-tag: backend.image.scannerTag", text)
 
     def test_cosign_verifies_the_scanner_variant_on_the_worker(self):

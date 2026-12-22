@@ -21,16 +21,18 @@ def render(values):
     )
 
 
-def listener(port, enabled=True, **service):
+def listener(port, enabled=True, env=None, **service):
     values = {"backend": {"metricsListener": {"enabled": enabled, "port": port}}}
     if service:
         values["backend"]["service"] = service
+    if env:
+        values["backend"]["env"] = env
     return values
 
 
 class MetricsPortTests(unittest.TestCase):
     def test_default_port_renders(self):
-        result = render(listener(9091))
+        result = render({"backend": {"metricsListener": {"enabled": True}}})
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_grpc_port_is_refused(self):
@@ -47,6 +49,30 @@ class MetricsPortTests(unittest.TestCase):
         result = render(listener(9091, grpcPort=9091))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("conflicts with backend.service.grpcPort (9091)", result.stderr)
+        result = render(listener(9091, httpPort=9091))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("conflicts with backend.service.httpPort (9091)", result.stderr)
+
+    def test_backend_grpc_bind_port_is_checked(self):
+        result = render(listener(9090, grpcPort=9095))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("conflicts with backend.env.GRPC_PORT (9090)", result.stderr)
+        result = render(listener(9091, env={"GRPC_PORT": "9091"}))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("conflicts with backend.env.GRPC_PORT (9091)", result.stderr)
+
+    def test_backend_http_bind_port_is_checked(self):
+        result = render(listener(8080, httpPort=8085))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('BIND_ADDRESS "0.0.0.0:8080" (8080)', result.stderr)
+        result = render(listener(9091, env={"BIND_ADDRESS": "[::]:9091"}))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('BIND_ADDRESS "[::]:9091" (9091)', result.stderr)
+
+    def test_moved_backend_ports_free_the_defaults(self):
+        values = listener(9090, grpcPort=9095, env={"GRPC_PORT": "9095"})
+        result = render(values)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_disabled_listener_is_not_checked(self):
         result = render(listener(9090, enabled=False))

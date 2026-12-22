@@ -354,12 +354,22 @@ spec:
                   key: SMTP_PASSWORD
             {{- end }}
             {{- if .Values.backend.metricsListener.enabled }}
+            {{- /*
+            The metrics listener needs its own port. Check the Service ports and
+            the ports the backend binds: GRPC_PORT (default 9090) and the port in
+            BIND_ADDRESS (default 0.0.0.0:8080), which the chart leaves to backend.env.
+            */}}
             {{- $metricsPort := toString .Values.backend.metricsListener.port }}
-            {{- if eq $metricsPort (toString .Values.backend.service.grpcPort) }}
-            {{- fail (printf "backend.metricsListener.port (%v) conflicts with backend.service.grpcPort (%v): the metrics listener needs its own port" .Values.backend.metricsListener.port .Values.backend.service.grpcPort) }}
+            {{- $bindAddress := toString (dig "BIND_ADDRESS" "0.0.0.0:8080" .Values.backend.env) }}
+            {{- $ports := list
+              (list "backend.service.grpcPort" (toString .Values.backend.service.grpcPort))
+              (list "backend.service.httpPort" (toString .Values.backend.service.httpPort))
+              (list "backend.env.GRPC_PORT" (toString (dig "GRPC_PORT" "9090" .Values.backend.env)))
+              (list (printf "the port in backend.env.BIND_ADDRESS %q" $bindAddress) (last (splitList ":" $bindAddress))) }}
+            {{- range $ports }}
+            {{- if eq $metricsPort (index . 1) }}
+            {{- fail (printf "backend.metricsListener.port (%s) conflicts with %s (%s): the metrics listener needs its own port" $metricsPort (index . 0) (index . 1)) }}
             {{- end }}
-            {{- if eq $metricsPort (toString .Values.backend.service.httpPort) }}
-            {{- fail (printf "backend.metricsListener.port (%v) conflicts with backend.service.httpPort (%v): the metrics listener needs its own port" .Values.backend.metricsListener.port .Values.backend.service.httpPort) }}
             {{- end }}
             {{- /*
             METRICS_PORT is rendered once. A backend.env entry with the same

@@ -1,6 +1,8 @@
 name: Require Linked Issue
 
 # Report failures on the check itself so fork PRs only need read access.
+# Fork runs may need maintainer approval. GitHub waits for merge conflicts
+# to be resolved before running pull_request workflows.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, labeled, unlabeled]
@@ -72,6 +74,7 @@ jobs:
 
             let validLink = null;
             const notFoundRefs = [];
+            const unverifiedRefs = [];
             for (const c of sameRepoCandidates) {
               try {
                 const { data: issue } = await github.rest.issues.get({
@@ -90,6 +93,7 @@ jobs:
                   notFoundRefs.push({ owner: c.owner, repo: c.repo, number: c.number });
                   core.warning(`Referenced issue #${c.number} not found in ${c.owner}/${c.repo}.`);
                 } else {
+                  unverifiedRefs.push(c.number);
                   core.warning(`Could not verify #${c.number}: ${err.message}`);
                 }
               }
@@ -100,11 +104,20 @@ jobs:
               return;
             }
 
+            if (unverifiedRefs.length) {
+              core.setFailed(
+                `Could not verify issue #${unverifiedRefs[0]} in ${owner}/${repo}. ` +
+                'Retry this check when the GitHub API is available. Fork runs may need maintainer approval.'
+              );
+              return;
+            }
+
             const reason = notFoundRefs.length
               ? `Referenced issue #${notFoundRefs[0].number} was not found in ${owner}/${repo}.`
               : 'No valid linked issue found in the PR body.';
             core.setFailed(
               `${reason} Edit the PR description to include Closes #123, Fixes #123 or Resolves #123 ` +
-              `with an issue number from ${owner}/${repo}. Saving the description reruns this check. ` +
+              `with an issue number from ${owner}/${repo}. Saving the description triggers a new check. ` +
+              'Fork runs may need maintainer approval. Resolve any merge conflicts first. ' +
               `Maintainers can apply the ${BYPASS_LABEL} label when an issue is not required.`
             );

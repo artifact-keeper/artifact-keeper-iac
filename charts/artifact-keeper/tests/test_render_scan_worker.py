@@ -123,6 +123,7 @@ class ScanWorkerTests(unittest.TestCase):
                 "DATABASE_MAX_CONNECTIONS": "300",
                 "SCAN_QUEUE_ENABLED": "true",
             }},
+            "dependencyTrack": {"existingApiKeySecret": "dtrack-api-key"},
         })
         for component in ("backend", "scan-worker"):
             with self.subTest(component=component):

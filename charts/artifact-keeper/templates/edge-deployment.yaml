@@ -25,6 +25,9 @@ spec:
       labels:
         {{- include "artifact-keeper.edge.selectorLabels" . | nindent 8 }}
     spec:
+      {{- with (.Values.edge.priorityClassName | default .Values.global.priorityClassName) }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
       {{- with (.Values.edge.tolerations | default .Values.global.tolerations) }}
       tolerations:
         {{- toYaml . | nindent 8 }}

@@ -1,0 +1,10 @@
+{{/*
+=============================================================================
+EXAMPLE CONFIGURATION - Getting Started Template
+=============================================================================
+This file is provided as a starting point for deployments. It should be
+reviewed and modified to match your specific infrastructure requirements,
+security policies, and operational needs before use in production.
+=============================================================================
+*/}}
+{{- include "artifact-keeper.podDisruptionBudget" (dict "root" . "values" .Values.scannerAdapter "name" "scanner-adapter" "component" "scanner-adapter" "selectorLabels" (include "artifact-keeper.scannerAdapter.selectorLabels" .)) }}

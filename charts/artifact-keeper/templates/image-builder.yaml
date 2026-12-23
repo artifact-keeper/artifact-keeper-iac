@@ -36,6 +36,9 @@ spec:
         # newer ones from securityContext.appArmorProfile below.
         container.apparmor.security.beta.kubernetes.io/buildkitd: unconfined
     spec:
+      {{- with ($ib.priorityClassName | default .Values.global.priorityClassName) }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
       {{- with ($ib.tolerations | default .Values.global.tolerations) }}
       tolerations:
         {{- toYaml . | nindent 8 }}

@@ -835,13 +835,29 @@ With `OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"`, set `OTEL_EXPORTER_OTLP_END
 For production deployments:
 
 - Set `backend.replicaCount: 3` (or higher) and enable `backend.autoscaling` to scale based on CPU and memory utilization.
-- Enable `backend.podDisruptionBudget` to ensure at least N replicas remain available during voluntary disruptions.
+- Enable `backend.podDisruptionBudget` to ensure at least N replicas remain available during voluntary disruptions. Every other component has the same block, see [Scheduling priority and disruption budgets](#scheduling-priority-and-disruption-budgets)
 - Use `backend.affinity` with pod anti-affinity to spread replicas across nodes.
 - Disable in-cluster PostgreSQL (`postgres.enabled: false`) and point `externalDatabase` at a managed, multi-AZ database like Amazon RDS.
 - Set `opensearch.replicaCount: 3` to switch OpenSearch from single-node Deployment mode to a StatefulSet with cluster bootstrapping. The chart sets `cluster.initial_cluster_manager_nodes` automatically.
 - DependencyTrack runs as a single replica due to PVC lock constraints. Plan maintenance windows for upgrades.
 
 These settings scale one Artifact Keeper instance. They do not replicate artifacts to a second site; for that, see the next section.
+
+### Scheduling priority and disruption budgets
+
+`global.priorityClassName` sets a PriorityClass on every pod the chart renders, Jobs included, and `<component>.priorityClassName` overrides it for one component (`backend`, `web`, `edge`, `postgres`, `opensearch`, `trivy`, `scannerAdapter`, `dependencyTrack`, `imageBuilder`). The backend value also covers the fleet DB bootstrap Job, the Dependency-Track value its init Job. The chart does not create the PriorityClass, it has to exist before the install. Both are empty by default, which keeps the cluster default priority
+
+Each of those components has a `podDisruptionBudget` block, off by default:
+
+```yaml
+opensearch:
+  replicaCount: 3
+  podDisruptionBudget:
+    enabled: true
+    maxUnavailable: 1
+```
+
+`minAvailable` (default `1`) is rendered unless `maxUnavailable` is set, which then takes its place. Both take an integer or a percentage. `trivy`, `scannerAdapter`, `dependencyTrack` and the in-cluster `postgres` always run one replica, and `opensearch` and `imageBuilder` do by default, so `minAvailable: 1` there blocks every voluntary eviction and a node drain waits until the pod is deleted by hand. That keeps cluster autoscaler scale-down and Karpenter consolidation from moving the pod, but plan node maintenance around it. The Dependency-Track budget leaves its init Job pod out of the count
 
 ## replicaCount vs peer replication
 

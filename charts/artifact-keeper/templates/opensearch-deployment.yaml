@@ -38,6 +38,9 @@ spec:
       labels:
         {{- include "artifact-keeper.opensearch.selectorLabels" . | nindent 8 }}
     spec:
+      {{- with (.Values.opensearch.priorityClassName | default .Values.global.priorityClassName) }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
       {{- with (.Values.opensearch.tolerations | default .Values.global.tolerations) }}
       tolerations:
         {{- toYaml . | nindent 8 }}

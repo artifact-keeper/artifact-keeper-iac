@@ -190,6 +190,39 @@ app.kubernetes.io/component: dependency-track
 {{- end }}
 
 {{/*
+PodDisruptionBudget for one component, rendered when <component>.enabled and <component>.podDisruptionBudget.enabled are both true. maxUnavailable wins over minAvailable when set, the API takes only one. excludeJobs leaves out Job pods that share the selector labels (the Dependency-Track init Job), so the budget counts only the long-running pods. The block is read nil-safe for helm upgrade --reuse-values
+Call with (dict "root" $ "values" .Values.trivy "name" "trivy" "component" "trivy" "selectorLabels" (include "artifact-keeper.trivy.selectorLabels" .))
+*/}}
+{{- define "artifact-keeper.podDisruptionBudget" -}}
+{{- $pdb := .values.podDisruptionBudget | default dict -}}
+{{- if and .values.enabled $pdb.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "artifact-keeper.fullname" .root }}-{{ .name }}
+  labels:
+    {{- include "artifact-keeper.labels" .root | nindent 4 }}
+    app.kubernetes.io/component: {{ .component }}
+spec:
+  {{- if not (or (kindIs "invalid" $pdb.maxUnavailable) (eq (toString $pdb.maxUnavailable) "")) }}
+  maxUnavailable: {{ $pdb.maxUnavailable }}
+  {{- else if kindIs "invalid" $pdb.minAvailable }}
+  minAvailable: 1
+  {{- else }}
+  minAvailable: {{ $pdb.minAvailable }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- .selectorLabels | nindent 6 }}
+    {{- if .excludeJobs }}
+    matchExpressions:
+      - key: job-name
+        operator: DoesNotExist
+    {{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 Whether the Ingress gets the nginx proxy annotations: "true" for className
 `nginx`, or for any class when ingress.nginxAnnotations is true.
 */}}

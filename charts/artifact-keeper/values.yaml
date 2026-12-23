@@ -113,6 +113,8 @@ global:
   affinity: {}
   nodeSelector: {}
   topologySpreadConstraints: []
+  # -- PriorityClass for every chart pod, Jobs included, unless the component sets its own priorityClassName. The PriorityClass must already exist. Empty keeps the cluster default
+  priorityClassName: ""
 
 nameOverride: ""
 fullnameOverride: ""
@@ -741,13 +743,20 @@ backend:
     targetCPUUtilization: 70
     targetMemoryUtilization: 80
   podDisruptionBudget:
+    # -- Render a PodDisruptionBudget, see "Scheduling priority and disruption budgets" in the README
     enabled: false
+    # -- Pods that must stay up during a voluntary disruption
     minAvailable: 1
+    # -- (int or string) Pods that may be down at once, an integer or a percentage such as "50%". Takes precedence over minAvailable when set
+    # @default -- unset
+    maxUnavailable: null
   # -- Per-component scheduling (overrides global)
   tolerations: []
   affinity: {}
   nodeSelector: {}
   topologySpreadConstraints: []
+  # -- PriorityClass for the backend pods and the fleet DB bootstrap Job. Empty uses global.priorityClassName
+  priorityClassName: ""
   # -- Extra labels merged onto the backend pod template, in addition to the
   # chart's own selector labels. Needed for label-driven admission webhooks
   # such as AKS/GKE Workload Identity, which mutate a pod only when it carries
@@ -839,13 +848,20 @@ web:
       ephemeral-storage: 2Gi
 
   podDisruptionBudget:
+    # -- Render a PodDisruptionBudget, see "Scheduling priority and disruption budgets" in the README
     enabled: false
+    # -- Pods that must stay up during a voluntary disruption
     minAvailable: 1
+    # -- (int or string) Pods that may be down at once, an integer or a percentage such as "50%". Takes precedence over minAvailable when set
+    # @default -- unset
+    maxUnavailable: null
   # -- Per-component scheduling (overrides global)
   tolerations: []
   affinity: {}
   nodeSelector: {}
   topologySpreadConstraints: []
+  # -- PriorityClass for the web pods. Empty uses global.priorityClassName
+  priorityClassName: ""
   # -- Extra labels merged onto the web pod template. See backend.podLabels.
   podLabels: {}
   # -- Annotations added to the web Deployment metadata. See backend.annotations.
@@ -905,13 +921,20 @@ edge:
       cpu: 500m
       memory: 512Mi
   podDisruptionBudget:
+    # -- Render a PodDisruptionBudget, see "Scheduling priority and disruption budgets" in the README
     enabled: false
+    # -- Pods that must stay up during a voluntary disruption
     minAvailable: 1
+    # -- (int or string) Pods that may be down at once, an integer or a percentage such as "50%". Takes precedence over minAvailable when set
+    # @default -- unset
+    maxUnavailable: null
   # -- Per-component scheduling (overrides global)
   tolerations: []
   affinity: {}
   nodeSelector: {}
   topologySpreadConstraints: []
+  # -- PriorityClass for the edge pods. Empty uses global.priorityClassName
+  priorityClassName: ""
 
 # -- PostgreSQL (in-cluster, disable for external/RDS)
 # For production, set postgres.enabled=false and configure externalDatabase
@@ -990,6 +1013,16 @@ postgres:
   affinity: {}
   nodeSelector: {}
   topologySpreadConstraints: []
+  # -- PriorityClass for the PostgreSQL pod. Empty uses global.priorityClassName
+  priorityClassName: ""
+  podDisruptionBudget:
+    # -- Render a PodDisruptionBudget, see "Scheduling priority and disruption budgets" in the README
+    enabled: false
+    # -- Pods that must stay up during a voluntary disruption
+    minAvailable: 1
+    # -- (int or string) Pods that may be down at once, an integer or a percentage such as "50%". Takes precedence over minAvailable when set
+    # @default -- unset
+    maxUnavailable: null
 
 # -- External database (used when postgres.enabled=false)
 externalDatabase:
@@ -1181,6 +1214,16 @@ opensearch:
   affinity: {}
   nodeSelector: {}
   topologySpreadConstraints: []
+  # -- PriorityClass for the OpenSearch pods. Empty uses global.priorityClassName
+  priorityClassName: ""
+  podDisruptionBudget:
+    # -- Render a PodDisruptionBudget, see "Scheduling priority and disruption budgets" in the README
+    enabled: false
+    # -- Pods that must stay up during a voluntary disruption
+    minAvailable: 1
+    # -- (int or string) Pods that may be down at once, an integer or a percentage such as "50%". Takes precedence over minAvailable when set
+    # @default -- unset
+    maxUnavailable: null
 
 # -- Trivy vulnerability scanner
 # Runs as a persistent server that the backend calls for image/SBOM scans.
@@ -1288,6 +1331,16 @@ trivy:
   affinity: {}
   nodeSelector: {}
   topologySpreadConstraints: []
+  # -- PriorityClass for the Trivy server pod. Empty uses global.priorityClassName
+  priorityClassName: ""
+  podDisruptionBudget:
+    # -- Render a PodDisruptionBudget, see "Scheduling priority and disruption budgets" in the README
+    enabled: false
+    # -- Pods that must stay up during a voluntary disruption
+    minAvailable: 1
+    # -- (int or string) Pods that may be down at once, an integer or a percentage such as "50%". Takes precedence over minAvailable when set
+    # @default -- unset
+    maxUnavailable: null
 
 # -- In-house Trivy scanner-adapter
 # Stateless Harbor-protocol scanner-adapter (image
@@ -1368,6 +1421,16 @@ scannerAdapter:
   affinity: {}
   nodeSelector: {}
   topologySpreadConstraints: []
+  # -- PriorityClass for the scanner-adapter pod. Empty uses global.priorityClassName
+  priorityClassName: ""
+  podDisruptionBudget:
+    # -- Render a PodDisruptionBudget, see "Scheduling priority and disruption budgets" in the README
+    enabled: false
+    # -- Pods that must stay up during a voluntary disruption
+    minAvailable: 1
+    # -- (int or string) Pods that may be down at once, an integer or a percentage such as "50%". Takes precedence over minAvailable when set
+    # @default -- unset
+    maxUnavailable: null
 
 # -- DependencyTrack SBOM analysis
 # Provides SBOM ingestion, license analysis, and vulnerability correlation.
@@ -1530,6 +1593,16 @@ dependencyTrack:
   affinity: {}
   nodeSelector: {}
   topologySpreadConstraints: []
+  # -- PriorityClass for the Dependency-Track pod and its init Job. Empty uses global.priorityClassName
+  priorityClassName: ""
+  podDisruptionBudget:
+    # -- Render a PodDisruptionBudget, see "Scheduling priority and disruption budgets" in the README
+    enabled: false
+    # -- Pods that must stay up during a voluntary disruption
+    minAvailable: 1
+    # -- (int or string) Pods that may be down at once, an integer or a percentage such as "50%". Takes precedence over minAvailable when set
+    # @default -- unset
+    maxUnavailable: null
 
 # -- Image builder: a rootless BuildKit daemon the backend drives to build
 # container images from a spec and push them back into this registry
@@ -1616,6 +1689,16 @@ imageBuilder:
   affinity: {}
   nodeSelector: {}
   topologySpreadConstraints: []
+  # -- PriorityClass for the buildkitd pods. Empty uses global.priorityClassName
+  priorityClassName: ""
+  podDisruptionBudget:
+    # -- Render a PodDisruptionBudget, see "Scheduling priority and disruption budgets" in the README
+    enabled: false
+    # -- Pods that must stay up during a voluntary disruption
+    minAvailable: 1
+    # -- (int or string) Pods that may be down at once, an integer or a percentage such as "50%". Takes precedence over minAvailable when set
+    # @default -- unset
+    maxUnavailable: null
 
 # -- Ingress configuration
 ingress:

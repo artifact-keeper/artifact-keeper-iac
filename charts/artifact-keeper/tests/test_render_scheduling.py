@@ -157,11 +157,12 @@ class ReuseValuesTests(unittest.TestCase):
                 self.assertNotIn("priorityClassName", spec)
 
     def test_budget_without_max_unavailable_key_uses_min_available(self):
-        docs = render({key: {"podDisruptionBudget": {"enabled": True, "maxUnavailable": None}} for key in BUDGETS})
-        for name, pdb in budgets(docs).items():
-            with self.subTest(budget=name):
-                self.assertEqual(pdb["spec"]["minAvailable"], 1)
-                self.assertNotIn("maxUnavailable", pdb["spec"])
+        for cleared in (None, ""):
+            docs = render({key: {"podDisruptionBudget": {"enabled": True, "maxUnavailable": cleared}} for key in BUDGETS})
+            for name, pdb in budgets(docs).items():
+                with self.subTest(budget=name, maxUnavailable=cleared):
+                    self.assertEqual(pdb["spec"]["minAvailable"], 1)
+                    self.assertNotIn("maxUnavailable", pdb["spec"])
 
 
 if __name__ == "__main__":

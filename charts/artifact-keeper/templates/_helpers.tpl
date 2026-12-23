@@ -204,7 +204,7 @@ metadata:
     {{- include "artifact-keeper.labels" .root | nindent 4 }}
     app.kubernetes.io/component: {{ .component }}
 spec:
-  {{- if not (kindIs "invalid" $pdb.maxUnavailable) }}
+  {{- if not (or (kindIs "invalid" $pdb.maxUnavailable) (eq (toString $pdb.maxUnavailable) "")) }}
   maxUnavailable: {{ $pdb.maxUnavailable }}
   {{- else if kindIs "invalid" $pdb.minAvailable }}
   minAvailable: 1

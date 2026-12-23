@@ -857,7 +857,7 @@ opensearch:
     maxUnavailable: 1
 ```
 
-`minAvailable` (default `1`) is rendered unless `maxUnavailable` is set, which then takes its place. Both take an integer or a percentage. `trivy`, `scannerAdapter`, `dependencyTrack` and the in-cluster `postgres` always run one replica, so `minAvailable: 1` there blocks every voluntary eviction and a node drain waits until the pod is deleted by hand. That keeps cluster autoscaler scale-down and Karpenter consolidation from moving the pod, but plan node maintenance around it. The Dependency-Track budget leaves its init Job pod out of the count
+`minAvailable` (default `1`) is rendered unless `maxUnavailable` is set, which then takes its place. Both take an integer or a percentage. `trivy`, `scannerAdapter`, `dependencyTrack` and the in-cluster `postgres` always run one replica, and `opensearch` and `imageBuilder` do by default, so `minAvailable: 1` there blocks every voluntary eviction and a node drain waits until the pod is deleted by hand. That keeps cluster autoscaler scale-down and Karpenter consolidation from moving the pod, but plan node maintenance around it. The Dependency-Track budget leaves its init Job pod out of the count
 
 ## replicaCount vs peer replication
 

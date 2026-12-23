@@ -883,6 +883,25 @@ The [mesh bootstrap guide](../../docs/mesh-bootstrap.md) walks through a two-pee
 
 ## Upgrading
 
+### Upgrading to 1.13.4
+
+Chart 1.9.56 defaults to backend 1.13.4, web 1.12.2 and scanner-adapter 1.7.6. The trivy server stays on `0.76.0-r6`. Backend 1.13.2, 1.13.3 and 1.13.4 are security patches with online migrations. Read the [1.13.2](https://github.com/artifact-keeper/artifact-keeper/releases/tag/v1.13.2), [1.13.3](https://github.com/artifact-keeper/artifact-keeper/releases/tag/v1.13.3) and [1.13.4](https://github.com/artifact-keeper/artifact-keeper/releases/tag/v1.13.4) behaviour changes first: some requests that 1.13.1 served are now refused (quarantined or rejected artifacts on older revisions, PyPI indexes and replication, denied alternatives in license expressions, credential scope on SBOM, approval and promotion routes, repository-scoped tokens on group management, password sign-in on the package routes for accounts that must enrol TOTP or change their password, management request bodies over 1 MiB).
+
+Before upgrading to 1.13.4:
+
+- **SAML providers need a signing IdP.** Turn on Response or assertion signing at the IdP and configure its certificate, or its users can no longer sign in (1.13.4)
+- **Automation that mints tokens with an API token** now gets tokens that expire and are revoked with that token. Mint from a login session instead (1.13.4)
+- **Migration 488 locks `api_tokens`** while it scans the table, so upgrade a large token table at a quiet time (1.13.4)
+
+After the upgrade:
+
+- **Re-push any Docker/OCI tag that an earlier restart moved back** to an older image (1.13.2, #6805)
+- **Rescan images whose scan was reused**, so Dependency-Track gets the full SBOM: `POST /api/v1/admin/rescan-for-inventory` (1.13.2, #6792)
+- **Set a distribution on each hosted Debian, RPM and Alpine repository and rescan it**, otherwise their packages read as partially scanned and `block_unscanned` refuses them: `PUT /api/v1/repositories/{key}/security/os-release` (1.13.3, #7363)
+- **Check API tokens and permission rules** against the credential-scope changes (1.13.3, #7364)
+- **Reject and file again the promotion approvals** requested before the upgrade, and release older quarantine holds with `ak quarantine release <id> --expected-digest sha256:<hex>` (1.13.4)
+- **Behind an ingress or gateway, set `backend.clientIp.trustedProxyCidrs`** so the new SSO rate limit counts each client and not the proxy, or raise `RATE_LIMIT_SSO_PER_MIN` in `backend.env` (1.13.4)
+
 ### Upgrading to 1.13.0
 
 Chart 1.9.55 defaults to backend 1.13.0, web 1.12.1, scanner-adapter 1.7.3 and the trivy server `0.76.0-r6`. Read the backend's [1.13.0 upgrade notes](https://github.com/artifact-keeper/artifact-keeper/releases/tag/v1.13.0) first. The points that touch the chart:

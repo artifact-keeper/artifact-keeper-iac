@@ -804,9 +804,11 @@ All deployments include restrictive security contexts: non-root users, read-only
 
 ## Monitoring
 
-Set `serviceMonitor.enabled: true` to create a Prometheus ServiceMonitor that scrapes the backend's `/metrics` endpoint. The scrape interval defaults to 30 seconds and can be adjusted via `serviceMonitor.interval`.
+The staging and production overlays enable the ServiceMonitor with 30-second and 15-second intervals respectively. By default it targets `/api/v1/admin/metrics`, which requires admin credentials that the chart does not supply.
 
-The [monitoring/](../../monitoring/) directory contains a pre-built Grafana dashboard (12 panels across 4 rows) and 7 PrometheusRule alert definitions covering error rates, latency, pod health, storage usage, and database connectivity.
+For clusters that enforce NetworkPolicy, append `-f charts/artifact-keeper/values-monitoring.yaml` after the environment values to enable the unauthenticated `/metrics` listener on port 9091 and scrape it. This overlay restricts the monitoring peer to pods labeled `app.kubernetes.io/name=prometheus` in `networkPolicy.monitoringNamespace` (default `monitoring`). Adjust `networkPolicy.monitoringPodSelector` for other labels. An explicit `networkPolicy.monitoringPeers` list overrides both selectors.
+
+See the [monitoring setup](../../README.md#monitoring-stack) for Grafana provisioning, the kube-state-metrics pod label and the seven alert rules.
 
 ### OpenTelemetry
 

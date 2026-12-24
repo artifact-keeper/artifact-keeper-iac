@@ -109,7 +109,7 @@ artifact-keeper-iac/
 │
 └── monitoring/                    # Observability Stack
     ├── kube-prometheus-values.yaml # Prometheus + Grafana config
-    ├── grafana-dashboard.json      # 12-panel custom dashboard
+    ├── grafana-dashboard.json      # Artifact Keeper Grafana dashboard
     └── alerting-rules.yaml         # 7 PrometheusRule alerts
 ```
 
@@ -271,14 +271,38 @@ Built on [kube-prometheus-stack](https://github.com/prometheus-community/helm-ch
 
 ### Dashboard Panels
 
-The Grafana dashboard includes 12 panels across 4 rows:
+The [Grafana dashboard](monitoring/grafana-dashboard.json) includes 27 panels across 9 rows for Artifact Keeper 1.13.x.
 
 | Row | Panels |
 |---|---|
 | **Overview** | Request Rate, Error Rate, Requests In-Flight |
 | **Latency** | P50, P95, P99 response times |
-| **Traffic** | Requests by method, Responses by status, Active connections |
-| **Resources** | Pod CPU, Pod Memory, Pod Restarts |
+| **Traffic Breakdown** | Requests by method, responses by status, open HTTP connections |
+| **Pod Resources** | CPU, memory and restarts for Artifact Keeper pods |
+| **Registry** | Uploads and downloads by format, stored artifacts, repositories |
+| **Storage** | Logical artifact bytes and net change over the last hour |
+| **Database** | Pool utilization, active and idle connections, connection failures |
+| **Security** | P95 scan duration and queue wait, rate limit rejections |
+| **Operations** | Backup outcomes, webhook deliveries, cleanup items removed |
+
+### Dashboard provisioning
+
+Create or update the ConfigMap in the Grafana namespace before installing or upgrading kube-prometheus-stack with [the supplied values](monitoring/kube-prometheus-values.yaml). For an existing `monitoring` namespace, run this from the repository root.
+
+```bash
+kubectl -n monitoring create configmap artifact-keeper-dashboard \
+  --from-file=monitoring/grafana-dashboard.json --dry-run=client -o yaml | kubectl apply -f -
+```
+
+Choose the Prometheus data source and namespace in Grafana. The supplied values enable the `app.kubernetes.io/name` pod label in kube-state-metrics. If you use `nameOverride`, adjust the three Pod Resources selectors to match that name. Event counters can be absent until the first event, and Storage Change needs an hour of history.
+
+Database failures and operations show totals since each backend process started. This includes events recorded before its first scrape. These totals reset on restart.
+
+### Backend scraping
+
+The staging and production ServiceMonitors default to `/api/v1/admin/metrics`. This endpoint needs admin authentication, which the chart does not configure. To use a dedicated listener, first verify that your cluster enforces NetworkPolicy. On EKS, check [VPC CNI network policy support](https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy-configure.html). The example EKS module leaves this setting to the cluster.
+
+Once enforcement is verified, append `-f charts/artifact-keeper/values-monitoring.yaml` after your environment values when installing or upgrading Artifact Keeper. This enables unauthenticated `/metrics` on port 9091 and points the ServiceMonitor at it. The policy selects pods labeled `app.kubernetes.io/name=prometheus` in the `monitoring` namespace. Adjust `networkPolicy.monitoringNamespace` and `networkPolicy.monitoringPodSelector` for your installation. An explicit `networkPolicy.monitoringPeers` list overrides both.
 
 ### Alert Rules
 

@@ -1154,9 +1154,8 @@ networkPolicy.ingressNamespace.
 NetworkPolicy `from` peers admitted to the Prometheus scrape ports of the
 backend, web and edge policies. networkPolicy.monitoringPeers, when non-empty,
 is rendered verbatim (for example a podSelector for the Prometheus pods).
-Empty keeps the namespace peer: every pod in networkPolicy.monitoringNamespace,
-matched on the kubernetes.io/metadata.name label Kubernetes stamps on every
-namespace (a bare `name` label matches nothing).
+Otherwise combine the namespace and optional pod selectors in one peer
+so the pod must match both.
 */}}
 {{- define "artifact-keeper.networkPolicy.monitoringPeers" -}}
 {{- /* dig: `helm upgrade --reuse-values` keeps the previous chart's defaults, which lack these keys. */ -}}
@@ -1170,6 +1169,10 @@ namespace (a bare `name` label matches nothing).
 - namespaceSelector:
     matchLabels:
       kubernetes.io/metadata.name: {{ $namespace | quote }}
+  {{- with .Values.networkPolicy.monitoringPodSelector }}
+  podSelector:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 {{- end -}}
 {{- end -}}
 

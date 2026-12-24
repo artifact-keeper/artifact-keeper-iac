@@ -16,7 +16,7 @@ HELM = os.environ.get("HELM", "helm")
 BASE = ["--set", "secrets.existingSecret=render-test"]
 
 
-def run(values, notes=False):
+def run(values, notes=False, files=()):
     """Render the chart. With notes=True, NOTES.txt is rendered too.
 
     `helm template` does not render NOTES.txt, so the notes variant renders a
@@ -36,14 +36,15 @@ def run(values, notes=False):
                 "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: notes\n"
                 'data:\n  notes: {{ include "test.notes" . | quote }}\n'
             )
+        overlays = [arg for file in files for arg in ("-f", str(chart / file))]
         return subprocess.run(
-            [HELM, "template", "ak", str(chart), *BASE, "-f", "-"],
+            [HELM, "template", "ak", str(chart), *BASE, *overlays, "-f", "-"],
             input=yaml.safe_dump(values), capture_output=True, text=True, check=False,
         )
 
 
-def render(values=None):
-    result = run(values or {})
+def render(values=None, files=()):
+    result = run(values or {}, files=files)
     if result.returncode:
         raise AssertionError(result.stderr)
     return [doc for doc in yaml.safe_load_all(result.stdout) if doc]
@@ -190,6 +191,34 @@ class MetricsPolicyTests(unittest.TestCase):
         self.assertEqual(rule["from"], [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "monitoring"}}}])
         self.assertEqual(rule["ports"], [{"port": 8080, "protocol": "TCP"}])
 
+    def test_environment_metrics_listener_is_opt_in_and_scoped_to_prometheus(self):
+        for profile, namespace in (("staging", "monitoring"), ("production", "observability")):
+            with self.subTest(profile=profile):
+                environment = f"values-{profile}.yaml"
+                base = render(files=[environment])
+                self.assertNotIn("METRICS_PORT", backend_env(base))
+                self.assertNotIn("metrics", [p["name"] for p in named(base, "Service", "-backend")["spec"]["ports"]])
+
+                overrides = {} if namespace == "monitoring" else {"networkPolicy": {"monitoringNamespace": namespace}}
+                docs = render(overrides, files=[environment, "values-monitoring.yaml"])
+                endpoint, = named(docs, "ServiceMonitor", "-backend")["spec"]["endpoints"]
+                self.assertEqual((endpoint["port"], endpoint["path"]), ("metrics", "/metrics"))
+                service = named(docs, "Service", "-backend")
+                port = next(p for p in service["spec"]["ports"] if p["name"] == endpoint["port"])
+                self.assertEqual(port["targetPort"], "metrics")
+                self.assertEqual(backend_env(docs)["METRICS_PORT"]["value"], str(port["port"]))
+                policy = named(docs, "NetworkPolicy", "-backend")
+                allowed = [
+                    rule.get("from") for rule in policy["spec"]["ingress"]
+                    if not rule.get("ports") or any(
+                        p["port"] in (port["port"], "metrics") for p in rule["ports"]
+                    )
+                ]
+                self.assertEqual(allowed, [[{
+                    "namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": namespace}},
+                    "podSelector": {"matchLabels": {"app.kubernetes.io/name": "prometheus"}},
+                }]])
+
     def test_metrics_listener_port_is_admitted_and_matches_service_monitor(self):
         docs = render({
             "backend": {"metricsListener": {"enabled": True, "port": 9100}},
@@ -211,7 +240,7 @@ class MetricsPolicyTests(unittest.TestCase):
                 [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "observability"}}}],
             )
         peers = [{"podSelector": {"matchLabels": {"app.kubernetes.io/name": "prometheus"}}}]
-        docs = render({"networkPolicy": {"monitoringPeers": peers}})
+        docs = render({"networkPolicy": {"monitoringPeers": peers}}, files=["values-monitoring.yaml"])
         self.assertEqual(self.scrape_rule(docs)["from"], peers)
         result = run({"networkPolicy": {"monitoringNamespace": ""}})
         self.assertNotEqual(result.returncode, 0)

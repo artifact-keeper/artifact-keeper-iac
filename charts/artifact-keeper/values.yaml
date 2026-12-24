@@ -1937,11 +1937,12 @@ networkPolicy:
   # guardrail NetworkPolicy. Must not be empty.
   dnsPorts:
     - 53
-  # -- Namespace Prometheus runs in. The backend, web and edge policies admit
-  # scrapes from every pod in it, matched on the kubernetes.io/metadata.name
-  # label. kube-prometheus-stack installs often use a different namespace
-  # (for example `observability`); set it to yours.
+  # -- Namespace Prometheus runs in. Set this to the namespace of your monitoring stack.
   monitoringNamespace: monitoring
+  # -- Limit scrapes within monitoringNamespace to pods matching this Kubernetes
+  # LabelSelector. Empty admits every pod in that namespace. An explicit
+  # monitoringPeers list replaces both selectors.
+  monitoringPodSelector: {}
   # -- NetworkPolicy `from` peers admitted to the scrape ports instead of the
   # monitoringNamespace peer, rendered verbatim. Use it to admit only the
   # Prometheus pods, for example a namespaceSelector plus

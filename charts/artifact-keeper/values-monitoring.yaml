@@ -1,0 +1,15 @@
+# Apply after the environment values only on clusters that enforce NetworkPolicy.
+# This adds an unauthenticated /metrics endpoint on the backend ClusterIP Service.
+backend:
+  metricsListener:
+    enabled: true
+
+serviceMonitor:
+  enabled: true
+
+networkPolicy:
+  enabled: true
+  # Uses networkPolicy.monitoringNamespace unless monitoringPeers overrides both.
+  monitoringPodSelector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus

@@ -763,6 +763,8 @@ backend:
   # cluster-autoscaler.kubernetes.io/safe-to-evict: "false" to keep the
   # autoscaler from draining the node under a running backend (#334).
   podAnnotations: {}
+  # -- Mount the backend pod's service account token only when required, e.g. by a mesh sidecar.
+  automountServiceAccountToken: false
   serviceAccount:
     create: true
     annotations: {}
@@ -771,6 +773,14 @@ backend:
 # -- Next.js web frontend
 web:
   enabled: true
+  # -- Mount the web pod's service account token independently of the backend.
+  automountServiceAccountToken: false
+  # -- Create a dedicated account named after the web Deployment, or set name
+  # alone to use an existing account. By default the namespace default is used.
+  serviceAccount:
+    create: false
+    name: ""
+    annotations: {}
   # -- No egress proxy: the web UI only talks to the backend in-cluster, so it
   # needs no outbound access. Set enabled: true to route it via global.proxy;
   # the other fields then override global.proxy field by field.

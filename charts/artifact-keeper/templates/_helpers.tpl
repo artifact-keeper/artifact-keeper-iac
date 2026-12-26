@@ -237,6 +237,10 @@ ServiceAccount name
 {{- end }}
 {{- end }}
 
+{{- define "artifact-keeper.webServiceAccountName" -}}
+{{- default (printf "%s-web" (include "artifact-keeper.fullname" .)) .Values.web.serviceAccount.name -}}
+{{- end }}
+
 {{/*
 Name of the Secret holding core application credentials (JWT_SECRET and, when
 applicable, DATABASE_URL/POSTGRES_PASSWORD). When secrets.existingSecret is set

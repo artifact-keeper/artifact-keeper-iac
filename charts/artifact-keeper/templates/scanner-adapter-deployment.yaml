@@ -8,6 +8,9 @@ security policies, and operational needs before use in production.
 =============================================================================
 */}}
 {{- if .Values.scannerAdapter.enabled }}
+{{- $adapter := .Values.scannerAdapter }}
+{{- $token := $adapter.scanToken | default dict }}
+{{- $useToken := and $adapter.enabled (or $token.existingSecret $token.generate) }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -79,6 +82,17 @@ spec:
             # probes get connection-refused and the pod crash-loops).
             - name: SCANNER_ADAPTER_ADDR
               value: ":8090"
+            {{- if $useToken }}
+            {{- if or (hasKey $adapter.env "SCANNER_SCAN_TOKEN") (hasKey $adapter.env "SCANNER_SCAN_TOKENS_FILE") }}
+            {{- fail "scannerAdapter.scanToken conflicts with SCANNER_SCAN_TOKEN or SCANNER_SCAN_TOKENS_FILE in scannerAdapter.env" }}
+            {{- end }}
+            - name: SCANNER_SCAN_TOKENS_FILE
+              value: /var/run/ak-scan/token
+            {{- end }}
+            {{- if and (eq ($adapter.cachePartitionMode | default "static") "registry") (not (hasKey $adapter.env "SCANNER_TRIVY_CACHE_PARTITION_MODE")) }}
+            - name: SCANNER_TRIVY_CACHE_PARTITION_MODE
+              value: registry
+            {{- end }}
             {{- /* The proxy helper owns HTTP_PROXY/HTTPS_PROXY/NO_PROXY (and
                    lowercase) when it emits them; skip copies left in .env. */}}
             {{- $proxyEnv := splitList " " (include "artifact-keeper.proxyEnvNames" (dict "proxy" .Values.scannerAdapter.proxy "ctx" $)) }}
@@ -109,6 +123,11 @@ spec:
             timeoutSeconds: 5
             failureThreshold: 3
           volumeMounts:
+            {{- if $useToken }}
+            - name: scan-token
+              mountPath: /var/run/ak-scan
+              readOnly: true
+            {{- end }}
             # readOnlyRootFilesystem is on, so give the adapter writable scratch
             # space for image-layer extraction and the Trivy DB cache. Stateless:
             # emptyDir is fine, no PVC required.
@@ -117,6 +136,9 @@ spec:
             - name: tmp
               mountPath: /tmp
       volumes:
+        {{- if $useToken }}
+        {{- include "artifact-keeper.scanTokenVolume" . | nindent 8 }}
+        {{- end }}
         - name: cache
           emptyDir:
             sizeLimit: {{ .Values.scannerAdapter.cacheSizeLimit | default "2Gi" }}

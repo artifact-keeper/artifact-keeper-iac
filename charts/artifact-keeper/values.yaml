@@ -1301,6 +1301,20 @@ trivy:
 # which stays on TRIVY_URL for the fs/incus scan path.
 scannerAdapter:
   enabled: true
+  # -- Share one scan token with the backend. For GitOps use an existing Secret
+  # with one token (a single line). Helm upgrades can reuse a generated token via
+  # lookup, but offline renders generate a new value each time. Restart the
+  # backend after rotating the token. This is separate from DB import auth.
+  scanToken:
+    existingSecret: ""
+    key: token
+    generate: false
+  # -- (int) Backend wait for adapter readiness in seconds (1-3600). Unset keeps
+  # the backend's built-in retry policy.
+  readyTimeoutSeconds: null
+  # -- Use registry to partition Trivy analysis by backend Service DNS name.
+  # An explicit SCANNER_TRIVY_CACHE_PARTITION_MODE in env takes precedence.
+  cachePartitionMode: static
   # -- Egress proxy for the scanner-adapter: inherits global.proxy field by field
   # (noProxy is appended to the global list). Fetches the Trivy DB, so it
   # usually needs egress; set enabled: false to cut it off.

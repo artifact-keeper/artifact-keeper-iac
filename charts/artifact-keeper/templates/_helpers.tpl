@@ -1317,3 +1317,14 @@ Call: include "artifact-keeper.proxyEnv" (dict "proxy" .Values.<component>.proxy
   value: {{ $p.noProxy | quote }}
 {{- end -}}
 {{- end -}}
+
+{{/* Both pods project only the scan credential, even for a multi-key Secret. */}}
+{{- define "artifact-keeper.scanTokenVolume" -}}
+{{- $token := .Values.scannerAdapter.scanToken | default dict -}}
+- name: scan-token
+  secret:
+    secretName: {{ default (printf "%s-scan-token" (include "artifact-keeper.fullname" .)) $token.existingSecret | quote }}
+    items:
+      - key: {{ $token.key | quote }}
+        path: token
+{{- end -}}

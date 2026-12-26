@@ -282,11 +282,14 @@ kubectl delete pvc -l app.kubernetes.io/instance=ak -n artifact-keeper
 | route.tls.enabled | bool | `true` | Serve the Routes over TLS. edge termination uses the router's default certificate unless you supply your own via annotations/secret. |
 | route.tls.insecureEdgeTerminationPolicy | string | `"Redirect"` | What to do with plain-HTTP requests. Redirect sends them to HTTPS. |
 | route.tls.termination | string | `"edge"` | TLS termination. Only `edge` is supported: the chart's Services speak plain HTTP (so reencrypt has nothing to re-encrypt to), and passthrough Routes cannot carry the per-path spec.path this chart relies on. |
-| scannerAdapter | object | `{"affinity":{},"cacheSizeLimit":"6Gi","containerSecurityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true},"enabled":true,"env":{"SCANNER_TRIVY_INSECURE":"true"},"image":{"pullPolicy":"IfNotPresent","repository":"ghcr.io/artifact-keeper/artifact-keeper-scanner-adapter","tag":"1.7.3"},"nodeSelector":{},"podSecurityContext":{"fsGroup":10000,"runAsNonRoot":true,"runAsUser":10000},"proxy":{"enabled":true,"existingSecret":"","httpProxy":"","httpsProxy":"","noProxy":""},"resources":{"limits":{"cpu":"1","ephemeral-storage":"10Gi","memory":"1Gi"},"requests":{"cpu":"100m","ephemeral-storage":"128Mi","memory":"128Mi"}},"tmpSizeLimit":"2Gi","tolerations":[],"topologySpreadConstraints":[]}` | In-house Trivy scanner-adapter Stateless Harbor-protocol scanner-adapter (image artifact-keeper-scanner-adapter) that the backend calls over HTTP via TRIVY_ADAPTER_URL for container-image Trivy scans. It pulls the target image from the AK registry per request and runs Trivy in-process, so it needs no Redis and no persistent storage — a single replica is fine. The image is multi-arch (amd64 + arm64), so there is no arch-pinned nodeSelector; leave it enabled on arm64 clusters too. Default enabled: true (recommended for amd64 and supported on arm64). This is separate from the `trivy` server above, which stays on TRIVY_URL for the fs/incus scan path. |
+| scannerAdapter | object | `{"affinity":{},"cachePartitionMode":"static","cacheSizeLimit":"6Gi","containerSecurityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true},"enabled":true,"env":{"SCANNER_TRIVY_INSECURE":"true"},"image":{"pullPolicy":"IfNotPresent","repository":"ghcr.io/artifact-keeper/artifact-keeper-scanner-adapter","tag":"1.7.3"},"nodeSelector":{},"podSecurityContext":{"fsGroup":10000,"runAsNonRoot":true,"runAsUser":10000},"proxy":{"enabled":true,"existingSecret":"","httpProxy":"","httpsProxy":"","noProxy":""},"readyTimeoutSeconds":null,"resources":{"limits":{"cpu":"1","ephemeral-storage":"10Gi","memory":"1Gi"},"requests":{"cpu":"100m","ephemeral-storage":"128Mi","memory":"128Mi"}},"scanToken":{"existingSecret":"","generate":false,"key":"token"},"tmpSizeLimit":"2Gi","tolerations":[],"topologySpreadConstraints":[]}` | In-house Trivy scanner-adapter Stateless Harbor-protocol scanner-adapter (image artifact-keeper-scanner-adapter) that the backend calls over HTTP via TRIVY_ADAPTER_URL for container-image Trivy scans. It pulls the target image from the AK registry per request and runs Trivy in-process, so it needs no Redis and no persistent storage — a single replica is fine. The image is multi-arch (amd64 + arm64), so there is no arch-pinned nodeSelector; leave it enabled on arm64 clusters too. Default enabled: true (recommended for amd64 and supported on arm64). This is separate from the `trivy` server above, which stays on TRIVY_URL for the fs/incus scan path. |
+| scannerAdapter.cachePartitionMode | string | `"static"` | Use registry to partition Trivy analysis by backend Service DNS name. An explicit SCANNER_TRIVY_CACHE_PARTITION_MODE in env takes precedence. |
 | scannerAdapter.cacheSizeLimit | string | `"6Gi"` | Writable scratch for image-layer extraction and the Trivy DB cache. emptyDir (no PVC) because the adapter is stateless. From adapter 1.7.1 it also holds trivy's Java DB (about 1.5 GiB unpacked), and a refresh keeps two copies until the swap, so 6Gi fits both next to the vulnerability DB (about 1 GiB) with room for the layer cache. Keep resources.limits.ephemeral-storage above cacheSizeLimit plus tmpSizeLimit. |
 | scannerAdapter.env | object | `{"SCANNER_TRIVY_INSECURE":"true"}` | Extra environment for the adapter. SCANNER_TRIVY_INSECURE defaults to "true" because the adapter reaches the AK registry over the plain-HTTP in-cluster Service endpoint; set to "false" if the adapter pulls from a TLS-terminated registry it can verify. |
 | scannerAdapter.image.tag | string | `"1.7.3"` | The scanner-adapter is versioned independently of the AK backend/web/edge images (its own `1.x` line; there is no `scanner-adapter:<appVersion>`). Pin the exact adapter release that the pinned backend release ships with, so every node runs the same digest: the floating `1`/`1.5`/`latest` tags move on each adapter release and, combined with pullPolicy IfNotPresent, would leave nodes on whichever build they first cached. Repoint this alongside backend.image.tag. The deployment renders the tag as `tag | default .Chart.AppVersion`, so leaving this empty ("") would fall back to appVersion and pull a non-existent tag -- keep it pinned. Backend 1.13.0 ships adapter 1.7.3, whose bundled trivy is 0.76.0 (image 0.76.0-r6, containerd 2.4.2, Go 1.27.4); when the adapter is pointed at the chart's trivy server (SCANNER_TRIVY_SERVER), trivy.image.tag must be the same trivy release or the adapter refuses to scan. |
 | scannerAdapter.proxy | object | `{"enabled":true,"existingSecret":"","httpProxy":"","httpsProxy":"","noProxy":""}` | Egress proxy for the scanner-adapter: inherits global.proxy field by field (noProxy is appended to the global list). Fetches the Trivy DB, so it usually needs egress; set enabled: false to cut it off. |
+| scannerAdapter.readyTimeoutSeconds | int | `nil` | Backend wait for adapter readiness in seconds (1-3600). Unset keeps the backend's built-in retry policy. |
+| scannerAdapter.scanToken | object | `{"existingSecret":"","generate":false,"key":"token"}` | Share one scan token with the backend. For GitOps use an existing Secret with one token (a single line). Helm upgrades can reuse a generated token via lookup, but offline renders generate a new value each time. Restart the backend after rotating the token. This is separate from DB import auth. |
 | scannerAdapter.tmpSizeLimit | string | `"2Gi"` | Writable /tmp (TMPDIR) for scan scratch. 2Gi leaves room for large image layers next to running scans. |
 | scannerAdapter.tolerations | list | `[]` | Per-component scheduling (overrides global). Do NOT arch-pin here; the image is multi-arch. |
 | secrets | object | `{"existingSecret":"","generate":true,"jwtSecret":"","migrationEncryptionKey":"","migrationEncryptionKeyEnabled":false,"s3AccessKey":"","s3SecretKey":"","smtpPassword":"","ssoEncryptionKey":"","ssoEncryptionKeyEnabled":false,"webhookSecretKey":"","webhookSecretKeyEnabled":false}` | Secrets These are development defaults. For production, override via --set or use existingSecret references. Never commit real credentials here. |
@@ -445,6 +448,40 @@ Registry credentials and mirror access must also be configured independently.
 preserve the previous rendered images. Remove any explicitly saved old
 `global.imageRegistry` value (including when using `helm upgrade --reuse-values`)
 or set it to `""` unless you intend to rewrite every image.
+
+## Scanner adapter
+
+By default the adapter uses static cache partitioning, scan authentication is
+off and the backend uses its built-in readiness policy. To opt in:
+
+```yaml
+scannerAdapter:
+  scanToken:
+    existingSecret: adapter-auth
+    key: token
+  readyTimeoutSeconds: 60
+  cachePartitionMode: registry
+```
+
+Store one token on a single line in the selected key. Both pods mount just
+that key read-only. Restart the backend after rotating it. For Helm installs
+you can set `scanToken.generate: true` instead of specifying an existing Secret.
+Helm reuses the key on upgrade via `lookup`. Use an existing Secret with GitOps
+or offline rendering because each offline render generates a fresh token.
+Remove manual scan token environment settings before enabling this option.
+
+In registry mode the backend uses its in-cluster Service URL for the cache
+partition. Explicit environment settings for the registry URL, partition mode
+and readiness timeout take precedence. Configure the scan queue separately
+through the existing backend environment map, for example:
+
+```yaml
+backend:
+  env:
+    SCAN_QUEUE_ENABLED: "true"
+    SCAN_WORKER_ENABLED: "true"
+    SCAN_WORKER_CONCURRENCY: "2"
+```
 
 ## Encryption Keys in an Existing Secret
 

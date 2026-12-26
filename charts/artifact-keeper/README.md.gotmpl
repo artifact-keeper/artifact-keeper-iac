@@ -215,6 +215,40 @@ preserve the previous rendered images. Remove any explicitly saved old
 `global.imageRegistry` value (including when using `helm upgrade --reuse-values`)
 or set it to `""` unless you intend to rewrite every image.
 
+## Scanner adapter
+
+By default the adapter uses static cache partitioning, scan authentication is
+off and the backend uses its built-in readiness policy. To opt in:
+
+```yaml
+scannerAdapter:
+  scanToken:
+    existingSecret: adapter-auth
+    key: token
+  readyTimeoutSeconds: 60
+  cachePartitionMode: registry
+```
+
+Store one token on a single line in the selected key. Both pods mount just
+that key read-only. Restart the backend after rotating it. For Helm installs
+you can set `scanToken.generate: true` instead of specifying an existing Secret.
+Helm reuses the key on upgrade via `lookup`. Use an existing Secret with GitOps
+or offline rendering because each offline render generates a fresh token.
+Remove manual scan token environment settings before enabling this option.
+
+In registry mode the backend uses its in-cluster Service URL for the cache
+partition. Explicit environment settings for the registry URL, partition mode
+and readiness timeout take precedence. Configure the scan queue separately
+through the existing backend environment map, for example:
+
+```yaml
+backend:
+  env:
+    SCAN_QUEUE_ENABLED: "true"
+    SCAN_WORKER_ENABLED: "true"
+    SCAN_WORKER_CONCURRENCY: "2"
+```
+
 ## Encryption Keys in an Existing Secret
 
 If an operator-supplied Secret contains the optional migration, webhook and SSO

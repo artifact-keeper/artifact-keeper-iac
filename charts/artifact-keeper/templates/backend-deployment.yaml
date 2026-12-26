@@ -8,6 +8,9 @@ security policies, and operational needs before use in production.
 =============================================================================
 */}}
 {{- if .Values.backend.enabled }}
+{{- $adapter := .Values.scannerAdapter }}
+{{- $token := $adapter.scanToken | default dict }}
+{{- $useToken := and $adapter.enabled (or $token.existingSecret $token.generate) }}
 {{- include "artifact-keeper.validateBackendEnvCredentials" . }}
 apiVersion: apps/v1
 kind: Deployment
@@ -281,6 +284,25 @@ spec:
             # name. Leaves TRIVY_URL (fs/incus path) above untouched.
             - name: TRIVY_ADAPTER_URL
               value: "http://{{ include "artifact-keeper.fullname" . }}-scanner-adapter:8090"
+            {{- $env := .Values.backend.env }}
+            {{- if $useToken }}
+            {{- range $name := list "TRIVY_ADAPTER_TOKEN" "TRIVY_ADAPTER_TOKEN_FILE" }}
+            {{- if or (hasKey $env $name) (has $name $secretEnv) }}
+            {{- fail (printf "scannerAdapter.scanToken conflicts with %s on the backend" $name) }}
+            {{- end }}
+            {{- end }}
+            - name: TRIVY_ADAPTER_TOKEN_FILE
+              value: /var/run/ak-scan/token
+            {{- end }}
+            {{- if and $adapter.readyTimeoutSeconds (not (hasKey $env "SCANNER_ADAPTER_READY_TIMEOUT_SECS")) (not (has "SCANNER_ADAPTER_READY_TIMEOUT_SECS" $secretEnv)) }}
+            - name: SCANNER_ADAPTER_READY_TIMEOUT_SECS
+              value: {{ $adapter.readyTimeoutSeconds | quote }}
+            {{- end }}
+            {{- $mode := default ($adapter.cachePartitionMode | default "static") $adapter.env.SCANNER_TRIVY_CACHE_PARTITION_MODE }}
+            {{- if and (eq $mode "registry") (not (hasKey $env "TRIVY_ADAPTER_REGISTRY_URL")) (not (has "TRIVY_ADAPTER_REGISTRY_URL" $secretEnv)) }}
+            - name: TRIVY_ADAPTER_REGISTRY_URL
+              value: "http://{{ include "artifact-keeper.fullname" . }}-backend.{{ .Release.Namespace }}.svc:{{ .Values.backend.service.httpPort }}"
+            {{- end }}
             {{- end }}
             {{- if .Values.imageBuilder.enabled }}
             {{- /*
@@ -477,6 +499,11 @@ spec:
             timeoutSeconds: 5
             failureThreshold: 5
           volumeMounts:
+            {{- if $useToken }}
+            - name: scan-token
+              mountPath: /var/run/ak-scan
+              readOnly: true
+            {{- end }}
             - name: tmp
               mountPath: /tmp
             - name: storage
@@ -501,6 +528,9 @@ spec:
             {{- toYaml . | nindent 12 }}
             {{- end }}
       volumes:
+        {{- if $useToken }}
+        {{- include "artifact-keeper.scanTokenVolume" . | nindent 8 }}
+        {{- end }}
         - name: tmp
           emptyDir:
             sizeLimit: 256Mi

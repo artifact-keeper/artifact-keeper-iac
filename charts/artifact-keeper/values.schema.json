@@ -8,6 +8,22 @@
         "nginxAnnotations": {"type": "boolean"}
       }
     },
+    "scannerAdapter": {
+      "type": "object",
+      "properties": {
+        "readyTimeoutSeconds": {"type": ["integer", "null"], "minimum": 1, "maximum": 3600},
+        "cachePartitionMode": {"type": "string", "enum": ["static", "registry"]},
+        "scanToken": {
+          "type": "object",
+          "required": ["key"],
+          "properties": {
+            "generate": {"type": "boolean"},
+            "existingSecret": {"type": "string"},
+            "key": {"type": "string", "minLength": 1, "pattern": "^[a-zA-Z0-9._-]+$"}
+          }
+        }
+      }
+    },
     "secrets": {
       "type": "object",
       "properties": {

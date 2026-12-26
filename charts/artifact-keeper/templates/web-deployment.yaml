@@ -56,7 +56,11 @@ spec:
       topologySpreadConstraints:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      automountServiceAccountToken: false
+      {{- $account := .Values.web.serviceAccount | default dict }}
+      {{- if or $account.create $account.name }}
+      serviceAccountName: {{ include "artifact-keeper.webServiceAccountName" . | quote }}
+      {{- end }}
+      automountServiceAccountToken: {{ .Values.web.automountServiceAccountToken | default false }}
       {{- with .Values.web.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}

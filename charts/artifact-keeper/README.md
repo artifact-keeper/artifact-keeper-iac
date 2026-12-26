@@ -1,6 +1,6 @@
 # artifact-keeper
 
-![Version: 1.9.55](https://img.shields.io/badge/Version-1.9.55-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.13.0](https://img.shields.io/badge/AppVersion-1.13.0-informational?style=flat-square)
+![Version: 1.9.62](https://img.shields.io/badge/Version-1.9.62-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.13.0](https://img.shields.io/badge/AppVersion-1.13.0-informational?style=flat-square)
 
 ## TL;DR
 
@@ -314,6 +314,7 @@ kubectl delete pvc -l app.kubernetes.io/instance=ak -n artifact-keeper
 | web.annotations | object | `{}` | Annotations added to the web Deployment metadata. See backend.annotations. |
 | web.backendAlias.enabled | bool | `true` | Render a Service literally named `backend` (type ExternalName, pointing at this release's backend Service) in the release namespace. It exists for web images before 1.1.0, which baked http://backend:8080 into their rewrites at build time. Web 1.1.0 and later read BACKEND_URL at runtime, and the chart always sets it to the release-qualified backend Service, so the default web image does not need the alias. The alias claims the bare `backend` name in the namespace: disable it in shared namespaces or when several releases share one namespace, where that name collides. Disabling also drops `backend` from the generated NO_PROXY list. |
 | web.enforceHttps | bool | `false` | Enable HSTS and CSP upgrade-insecure-requests in the web container. Set true when browsers reach the UI over HTTPS, including TLS termination at an ingress, Gateway or load balancer. Keep false for plain-HTTP access. |
+| web.env | object | `{"NEXT_PUBLIC_API_URL":"","NODE_ENV":"production"}` | Environment of the web container. Every key renders, values must be scalars. BACKEND_URL and AK_ENFORCE_HTTPS always come from the chart, and the proxy variables do too while web.proxy or global.proxy is enabled |
 | web.image.tag | string | `"1.12.1"` | Web image tag. Defaults to the web frontend's latest published release, which drifts from the backend's version because the two release independently (only the major must align for API compatibility). Leave empty ("") to fall back to the chart's appVersion (see backend.image.tag). Note the appVersion tracks the backend generation, so an empty web tag can resolve to a version the web image has not published; pin it here instead. Concretely: appVersion is currently 1.13.0 while the web frontend's latest release is 1.12.1, so an empty tag here would resolve to a web image that does not exist -- keep this pinned rather than empty. Because the two components version independently, expect the appVersion fallback to be unusable for web most of the time -- keep this pinned. |
 | web.podAnnotations | object | `{}` | Annotations added to the web pod template. See backend.podAnnotations. |
 | web.podLabels | object | `{}` | Extra labels merged onto the web pod template. See backend.podLabels. |
@@ -844,6 +845,20 @@ ingress:
     cert-manager.io/cluster-issuer: letsencrypt-prod
 ```
 
+### Idle connections
+
+A proxy that keeps idle upstream connections open has to close them before the server does. Otherwise it can send a request on a connection the server has just closed: nginx sends a `GET` again, but a `POST`, or an upload with request buffering off, gets a `502`. ingress-nginx keeps idle upstream connections for 60 s (`upstream-keepalive-timeout` in the controller ConfigMap), so both servers need a longer idle time:
+
+| Pod | Idle time | Set with |
+|-----|-----------|----------|
+| backend | `HTTP_HEADER_READ_TIMEOUT_SECS`, 10 s by default. Chart 1.9.62 and later set 75 s when `ingress.enabled` is true | `backend.env.HTTP_HEADER_READ_TIMEOUT_SECS` (seconds) |
+| web | About 6 s (Node's default) on web images without the keep-alive preload from [artifact-keeper-web#1338](https://github.com/artifact-keeper/artifact-keeper-web/issues/1338), 75 s on images with it | `web.env.KEEP_ALIVE_TIMEOUT` (milliseconds) |
+
+- **Backend:** the same timer limits how long a client may take to send its request headers, so at 75 s a slow client inside the cluster holds a connection longer. It also bounds a stop: the backend waits for a connection that has not sent a full request until that timer runs out ([artifact-keeper#7510](https://github.com/artifact-keeper/artifact-keeper/issues/7510)), and a pod killed before that skips the migration pause and the scheduler lease handover. So when the chart sets 75 s it also sets the backend pod's `terminationGracePeriodSeconds` to 80 plus `SHUTDOWN_DRAIN_SECS` from `backend.env`, and a stop with such a connection open takes that long. A value in `backend.env` wins over the chart's and leaves the grace period at Kubernetes' default.
+- **Web:** the chart leaves it alone. On web images without the preload, `KEEP_ALIVE_TIMEOUT: "65000"` removes the `502`s, but a pod that stops with a request in flight then waits up to that long before it exits, past Kubernetes' default 30 s grace period. Images with the preload keep 75 s while serving and drop to 5 s on a stop.
+- **Other proxies:** the rule is the same, the server's idle time must be longer than the proxy's. On Envoy Gateway set the upstream idle timeout in a `BackendTrafficPolicy`, for an OpenShift Route or another ingress controller check its upstream keep-alive setting.
+- **Upgrading from chart 1.9.61 or earlier:** every `web.env` key now renders, where earlier charts passed only `NEXT_PUBLIC_API_URL` and `NODE_ENV` and ignored the rest, so check `web.env` for leftovers. A map or list value fails the render.
+
 ## Gateway API HTTPRoute
 
 To use an existing Gateway instead of an Ingress, install the Gateway API
@@ -1144,7 +1159,7 @@ Chart 1.9.55 defaults to backend 1.13.0, web 1.12.1, scanner-adapter 1.7.3 and t
 | `HTTP_HEADER_READ_TIMEOUT_SECS` in `backend.env` | `10` | Seconds an HTTP/1 client has to send the request line and headers. The same timer closes idle keep-alive connections. `0` turns it off. |
 | `GLOBAL_REQUEST_TIMEOUT_SECS` in `backend.env` | `120` | Wall-clock limit for a non-transfer request once its head has arrived. Listed now; not new. |
 
-Because the backend now closes idle keep-alive connections after `HTTP_HEADER_READ_TIMEOUT_SECS`, a proxy that pools upstream connections should time them out sooner, or it can reuse a connection the backend has just closed and return a `502`. ingress-nginx keeps idle upstream connections for 60 seconds by default (`upstream-keepalive-timeout` in the controller ConfigMap). Lower that below 10, or raise `HTTP_HEADER_READ_TIMEOUT_SECS` above it. On Envoy Gateway, set the upstream idle timeout in a `BackendTrafficPolicy`.
+Because the backend now closes idle keep-alive connections after `HTTP_HEADER_READ_TIMEOUT_SECS`, a proxy that pools upstream connections should time them out sooner, or it can reuse a connection the backend has just closed and return a `502`. ingress-nginx keeps idle upstream connections for 60 seconds by default (`upstream-keepalive-timeout` in the controller ConfigMap). Lower that below 10, or raise `HTTP_HEADER_READ_TIMEOUT_SECS` above it. On Envoy Gateway, set the upstream idle timeout in a `BackendTrafficPolicy`. Chart 1.9.62 and later set 75 s themselves when `ingress.enabled` is true, see [Idle connections](#idle-connections).
 
 ### Upgrading to 1.11.1: credentials and OpenSearch access
 

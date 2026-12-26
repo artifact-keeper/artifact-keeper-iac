@@ -87,6 +87,16 @@ spec:
             - name: AK_ENFORCE_HTTPS
               value: "true"
             {{- end }}
+            {{- $webOwned := concat (list "NEXT_PUBLIC_API_URL" "BACKEND_URL" "NODE_ENV" "AK_ENFORCE_HTTPS") (splitList " " (include "artifact-keeper.proxyEnvNames" (dict "proxy" .Values.web.proxy "ctx" $))) }}
+            {{- range $key, $value := (.Values.web.env | default dict) }}
+            {{- if not (has $key $webOwned) }}
+            {{- if or (kindIs "map" $value) (kindIs "slice" $value) }}
+            {{- fail (printf "web.env.%s must be a string, number or boolean" $key) }}
+            {{- end }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- end }}
           resources:
             {{- include "artifact-keeper.web.resources" . | nindent 12 }}
           readinessProbe:

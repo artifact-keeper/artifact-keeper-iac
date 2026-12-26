@@ -552,6 +552,22 @@ counts only when it carries a password. Empty values are placeholders and pass.
 {{- end -}}
 
 {{/*
+"true" when the chart sets HTTP_HEADER_READ_TIMEOUT_SECS to 75 itself: behind an
+ingress the backend's idle keep-alive time has to outlast the controller's
+pooled upstream connections (60 s on ingress-nginx), or a POST on a connection
+the backend just closed gets a 502 (#472). A backend.env or environmentSecrets
+entry wins
+*/}}
+{{- define "artifact-keeper.backendIdleTimeoutDefault" -}}
+{{- $secretEnv := list -}}
+{{- range .Values.backend.environmentSecrets -}}
+{{- $secretEnv = append $secretEnv .name -}}
+{{- end -}}
+{{- $set := or (hasKey (.Values.backend.env | default dict) "HTTP_HEADER_READ_TIMEOUT_SECS") (has "HTTP_HEADER_READ_TIMEOUT_SECS" $secretEnv) -}}
+{{- and (dig "enabled" false (.Values.ingress | default dict)) (not $set) -}}
+{{- end -}}
+
+{{/*
 Fail the render when backend.env carries credentials, unless
 backend.allowCredentialsInEnv acknowledges it (NOTES.txt then warns).
 */}}

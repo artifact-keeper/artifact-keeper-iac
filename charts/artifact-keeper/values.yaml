@@ -350,7 +350,7 @@ backend:
     # ALLOW_LOCAL_ADMIN_LOGIN: "false"
     # GRPC_BIND_IP: "0.0.0.0"               # (1.11.0) gRPC listen IP; bare IP, invalid fails startup. Keep 0.0.0.0 while the backend Service exposes the grpc port.
     # METRICS_BIND_IP: "0.0.0.0"            # (1.11.0) metrics-only listener IP (only with METRICS_PORT); prefer backend.metricsListener.bindIP.
-    # HTTP_HEADER_READ_TIMEOUT_SECS: "10"  # (1.11.1) seconds an HTTP/1 client has to send the request line and headers; also closes idle keep-alive connections. 0 disables. Keep the ingress/gateway upstream idle timeout below it.
+    # HTTP_HEADER_READ_TIMEOUT_SECS: "10"  # (1.11.1) seconds an HTTP/1 client has to send the request line and headers; also closes idle keep-alive connections. 0 disables. Keep the ingress/gateway upstream idle timeout below it. The chart sets 75 when ingress.enabled is true
     # GLOBAL_REQUEST_TIMEOUT_SECS: "120"   # wall-clock limit for a non-transfer request once its head has arrived; 0 disables.
 
     # -- Storage
@@ -813,9 +813,13 @@ web:
   service:
     type: ClusterIP
     port: 3000
+  # -- Environment of the web container. Every key renders, values must be
+  # scalars. BACKEND_URL and AK_ENFORCE_HTTPS always come from the chart, and
+  # the proxy variables do too while web.proxy or global.proxy is enabled
   env:
     NEXT_PUBLIC_API_URL: ""
     NODE_ENV: "production"
+    # KEEP_ALIVE_TIMEOUT: "65000"  # milliseconds an idle keep-alive connection stays open, keep it above the ingress or gateway upstream idle timeout (see Idle connections in the README)
   backendAlias:
     # -- Render a Service literally named `backend` (type ExternalName,
     # pointing at this release's backend Service) in the release namespace.

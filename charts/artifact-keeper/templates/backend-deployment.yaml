@@ -63,6 +63,14 @@ spec:
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- $shutdown := .Values.backend.shutdown | default dict }}
+      {{- if and (eq (include "artifact-keeper.backendIdleTimeoutDefault" .) "true") (not (or $shutdown.terminationGracePeriodSeconds $shutdown.drainSecs $shutdown.preStopSleepSecs)) }}
+      {{- /* A stop waits up to the header read timeout for a connection that
+             has not sent a full request (artifact-keeper#7510), so the grace
+             period covers it plus the drain and 5 s to flush telemetry */}}
+      {{- $drain := toString (index (.Values.backend.env | default dict) "SHUTDOWN_DRAIN_SECS" | default "0") }}
+      terminationGracePeriodSeconds: {{ add 80 (regexMatch "^[0-9]+$" $drain | ternary $drain "0") }}
+      {{- end }}
       initContainers:
         {{- if .Values.cosign.enabled }}
         - name: verify-image-signature
@@ -394,6 +402,10 @@ spec:
             {{- end }}
             - name: XFF_TRUSTED_FOR_AUTHZ
               value: {{ dig "xffTrustedForAuthz" false $clientIp | quote }}
+            {{- end }}
+            {{- if eq (include "artifact-keeper.backendIdleTimeoutDefault" .) "true" }}
+            - name: HTTP_HEADER_READ_TIMEOUT_SECS
+              value: "75"
             {{- end }}
             {{- with include "artifact-keeper.backendTuningEnv" . }}{{ . | trim | nindent 12 }}{{- end }}
             {{- if eq (include "artifact-keeper.fleet.enabled" .) "true" }}

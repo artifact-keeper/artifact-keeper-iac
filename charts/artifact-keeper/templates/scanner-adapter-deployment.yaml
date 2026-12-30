@@ -79,14 +79,31 @@ spec:
             # probes get connection-refused and the pod crash-loops).
             - name: SCANNER_ADAPTER_ADDR
               value: ":8090"
+            {{- /* A name defined in scannerAdapter.environmentSecrets wins over
+                   the same key in scannerAdapter.env, mirroring
+                   backend-deployment.yaml (#375). */}}
+            {{- $secretEnv := list }}
+            {{- range .Values.scannerAdapter.environmentSecrets }}
+            {{- $secretEnv = append $secretEnv .name }}
+            {{- end }}
             {{- /* The proxy helper owns HTTP_PROXY/HTTPS_PROXY/NO_PROXY (and
                    lowercase) when it emits them; skip copies left in .env. */}}
             {{- $proxyEnv := splitList " " (include "artifact-keeper.proxyEnvNames" (dict "proxy" .Values.scannerAdapter.proxy "ctx" $)) }}
             {{- range $key, $value := .Values.scannerAdapter.env }}
-            {{- if not (has $key $proxyEnv) }}
+            {{- if not (or (has $key $secretEnv) (has $key $proxyEnv)) }}
             - name: {{ $key }}
               value: {{ $value | quote }}
             {{- end }}
+            {{- end }}
+            {{- range .Values.scannerAdapter.environmentSecrets }}
+            - name: {{ .name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secretKeyRef.name }}
+                  key: {{ .secretKeyRef.key }}
+                  {{- if hasKey .secretKeyRef "optional" }}
+                  optional: {{ .secretKeyRef.optional }}
+                  {{- end }}
             {{- end }}
           ports:
             - name: http

@@ -1333,6 +1333,20 @@ scannerAdapter:
   # TLS-terminated registry it can verify.
   env:
     SCANNER_TRIVY_INSECURE: "true"
+  # -- Extra environment variables injected from existing Secrets, using the
+  # same shape as `backend.environmentSecrets`. A name listed here wins over a
+  # matching key in `scannerAdapter.env`.
+  # Use this for `SCANNER_ADAPTER_TOKEN` (no `*_FILE` variant exists on the
+  # adapter), paired with `TRIVY_ADAPTER_VULNDB_TOKEN` in
+  # `backend.environmentSecrets` so the backend's `/api/v1/vulndb` probe
+  # succeeds instead of returning 403.
+  # Example:
+  # environmentSecrets:
+  #   - name: SCANNER_ADAPTER_TOKEN
+  #     secretKeyRef:
+  #       name: ak-scanner-adapter
+  #       key: vulndb-token
+  environmentSecrets: []
   podSecurityContext:
     runAsNonRoot: true
     runAsUser: 10000
